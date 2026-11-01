@@ -121,9 +121,9 @@ function ClaudeStatus() {
   return (
     <>
     <div className={`mb-2 rounded-xl p-3 text-xs ${g?.loggedIn ? 'bg-emerald-500/10 text-emerald-100' : 'bg-amber-500/10 text-amber-100'}`}>
-      <div className="font-bold">Gemini CLI (Twoje konto Google): {!g ? 'sprawdzam…' : !g.installed ? 'nie zainstalowany' : g.loggedIn ? 'zalogowany' : 'NIE zalogowany'}</div>
+      <div className="font-bold">Gemini CLI: {!g ? 'sprawdzam…' : !g.installed ? 'nie zainstalowany' : 'zainstalowany'}</div>
       {g && !g.installed && <div className="mt-1">Zainstaluj: <code className="font-mono">npm install -g @google/gemini-cli</code>, potem uruchom <code className="font-mono">gemini</code> i wybierz „Sign in with Google”.</div>}
-      {g?.installed && !g.loggedIn && <div className="mt-1">Uruchom w terminalu <code className="font-mono">gemini</code> i wybierz „Sign in with Google”. Role z modelem „Gemini … — Twoje konto Google” używają tego logowania.</div>}
+      <div className="mt-1">Uwaga: od 18.06.2026 Google nie obsługuje w Gemini CLI kont prywatnych (logowanie kontem Google zwraca błąd „migrate to Antigravity”). Gemini działa tu tylko z darmowym kluczem z aistudio.google.com/apikey wpisanym w .env jako <code className="font-mono">GEMINI_API_KEY</code>.</div>
     </div>
     <div className={`mb-4 rounded-xl p-3 text-xs ${c?.loggedIn ? 'bg-emerald-500/10 text-emerald-100' : 'bg-amber-500/10 text-amber-100'}`}>
       <div className="font-bold">Claude Code (Twoja subskrypcja): {!c ? 'sprawdzam…' : !c.installed ? 'nie zainstalowany' : c.loggedIn ? `zalogowany${c.subscription ? ` (${c.subscription})` : ''}` : 'NIE zalogowany'}</div>

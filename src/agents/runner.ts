@@ -288,7 +288,9 @@ export async function runAgent<T>(req: AgentRequest): Promise<AgentResult<T>> {
       child.on('close', (code) => {
         clearTimeout(timer);
         if (buf.trim()) handle(buf.trim());
-        if (!envelope && engine.kind === 'gemini' && /auth method|GEMINI_API_KEY|sign in|login|credentials/i.test(err))
+        if (!envelope && engine.kind === 'gemini' && /Antigravity|ineligible|Code Assist for individuals/i.test(err))
+          reject(new PipelineError(ErrorCode.AGENT_SPAWN, `${req.name}: Google wyłączył Gemini CLI dla kont prywatnych (logowanie kontem Google już nie działa). Ustaw tej roli ChatGPT w Ustawieniach albo dodaj darmowy klucz z aistudio.google.com/apikey jako GEMINI_API_KEY w .env.`, false));
+        else if (!envelope && engine.kind === 'gemini' && /auth method|GEMINI_API_KEY|sign in|login|credentials/i.test(err))
           reject(new PipelineError(ErrorCode.AGENT_SPAWN, `${req.name}: Gemini CLI nie jest zalogowany kontem Google. Uruchom w terminalu: gemini, wybierz „Sign in with Google” i dokończ logowanie w przeglądarce.`, false));
         else if (!envelope) reject(new PipelineError(ErrorCode.AGENT_OUTPUT, `${req.name}: brak wyniku (kod ${code}): ${err.slice(-500)}`));
         else resolve();

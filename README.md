@@ -49,7 +49,7 @@ Silniki, wszystkie na Twoich kontach (bez kluczy API):
 | Wartość modelu | Silnik | Logowanie |
 |---|---|---|
 | `anthropic/openai/gpt-…` | ChatGPT przez FCC | konto ChatGPT (OAuth w Admin UI FCC) |
-| `gemini:<model>` np. `gemini:gemini-3.1-pro` | Gemini CLI (`npm install -g @google/gemini-cli`) | `gemini` → „Sign in with Google” |
+| `gemini:<model>` np. `gemini:gemini-3.1-pro` | Gemini CLI (`npm install -g @google/gemini-cli`) | tylko klucz `GEMINI_API_KEY` (darmowy z aistudio.google.com); od 18.06.2026 Google nie obsługuje w Gemini CLI kont prywatnych |
 | `claude:opus` / `claude:sonnet` | Claude Code bez FCC | `claude` → `/login` (subskrypcja Claude) |
 
 ### Silnik agentów: Free Claude Code (FCC)
