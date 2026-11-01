@@ -35,7 +35,7 @@ export interface AgentRun {
 export interface VideoTile {
   product: string;
   n: number;
-  script: { status: AgentStatus; attempt: number; agentId?: string; words?: number; issues?: string[]; viral?: { score: number; rewritten: boolean; best?: boolean } };
+  script: { status: AgentStatus; attempt: number; agentId?: string; words?: number; issues?: string[]; viral?: { score: number; rewritten: boolean; rejected?: boolean; best?: boolean } };
   voice: { status: 'czeka' | 'generuje' | 'gotowe' | 'błąd'; provider?: string; durationMs?: number; error?: string };
   video: { status: 'czeka' | 'montaż' | 'render' | 'gotowe' | 'błąd'; agentId?: string; pct: number; shots?: number; source?: string; path?: string; qa?: Record<string, unknown> };
   publish: { planned: string[]; done: string[]; errors: Array<{ platform: string; error: string }>; unpublished?: { reason: string; path: string }; approval?: boolean };
@@ -79,7 +79,7 @@ interface Store {
   toasts: Toast[];
   activity: string;
   selectedAgent: string | null;
-  ingest: (e: Ev, live: boolean) => void;
+  ingest: (e: Ev | Ev[], live: boolean) => void;
   reset: () => void;
   select: (id: string | null) => void;
   toast: (t: Omit<Toast, 'id'>) => void;
@@ -122,8 +122,23 @@ export const useStore = create<Store>((set, get) => ({
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
   reset: () => set({ agents: {}, tiles: {}, stages: {}, logs: [], summary: null, products: [], videos: [] }),
 
-  ingest: (e, live) =>
-    set((s) => {
+  // Many events (thousands of streamed tokens) are folded into ONE state update, so React renders
+  // once per batch instead of once per token — that is what kept the panel responsive.
+  ingest: (input, live) => {
+    set((s0) => {
+      let s = s0;
+      for (const e of Array.isArray(input) ? input : [input]) s = applyEvent(s, e, live);
+      return s;
+    });
+    for (const t of pendingToasts.splice(0)) get().toast(t);
+  },
+}));
+
+// Toasts raised while folding events are shown after the state update (a set() inside set() would be lost).
+const pendingToasts: Array<Omit<Toast, 'id'>> = [];
+function applyEvent(s: Store, e: Ev, live: boolean): Store {
+  {
+    {
       const agents = { ...s.agents };
       const tiles = { ...s.tiles };
       const patch: Partial<Store> = {};
@@ -135,7 +150,7 @@ export const useStore = create<Store>((set, get) => ({
           return { ...s, running: true, runStartedAt: e.t, runArgs: e.args, agents: {}, tiles: {}, stages: {}, logs: [], summary: null, activity: 'Start przebiegu' };
         case 'gui.run.exited':
           if (live) {
-            if (e.stopped) get().toast({ kind: 'info', title: 'Przebieg zatrzymany', body: 'Postęp jest zapisany — WZNÓW kontynuuje.' });
+            if (e.stopped) pendingToasts.push({ kind: 'info', title: 'Przebieg zatrzymany', body: 'Postęp jest zapisany — WZNÓW kontynuuje.' });
             else if (e.code === 0) playSuccess();
             else playError();
           }
@@ -164,7 +179,8 @@ export const useStore = create<Store>((set, get) => ({
           agents[e.id] = a;
           if (e.product && e.video) {
             const t = tile(e.product, e.video);
-            if (e.role === 'writer' || e.role === 'validator') t.script = { ...t.script, status: a.status, attempt: e.attempt ?? 0, agentId: e.id };
+            // attempt ≥ 9 = validator checking the viral editor's rewrite: not a new attempt of the writer.
+            if ((e.role === 'writer' || e.role === 'validator') && (e.attempt ?? 0) < 9) t.script = { ...t.script, status: a.status, attempt: e.attempt ?? 0, agentId: e.id };
             if (e.role === 'editor') t.video = { ...t.video, status: 'montaż', agentId: e.id };
           }
           patch.activity = e.video ? `${roleLabel(e.role)} · film ${e.video}` : `${roleLabel(e.role)} · wszystkie skrypty`;
@@ -219,7 +235,7 @@ export const useStore = create<Store>((set, get) => ({
           const x = agent(e.id);
           Object.assign(x, { status: 'błąd', endedAt: e.t, error: e.error, model: e.model ?? x.model });
           x.bubbles.push({ kind: 'error', text: e.error, t: e.t });
-          if ((x.role === 'writer' || x.role === 'validator') && x.product) tile(x.product, x.video).script.status = 'błąd';
+          if ((x.role === 'writer' || x.role === 'validator') && x.attempt < 9 && x.product) tile(x.product, x.video).script.status = 'błąd';
           break;
         }
         case 'script.validation': {
@@ -227,17 +243,17 @@ export const useStore = create<Store>((set, get) => ({
           t.script = { ...t.script, status: e.accepted ? 'gotowe' : 'poprawka', words: e.words, issues: e.issues, attempt: e.attempt };
           const vId = `${e.product}#${e.video}:validator:${e.attempt}`;
           if (agents[vId]) agent(vId).bubbles.push({ kind: 'validation', text: e.accepted ? `Zaakceptowany (${e.words} słów)` : `Odrzucony:\n• ${e.issues.join('\n• ')}`, t: e.t, ok: e.accepted });
-          if (live && !e.accepted) get().toast({ kind: 'info', title: `Skrypt ${e.video} wraca do poprawki`, body: e.issues[0] });
+          if (live && !e.accepted) pendingToasts.push({ kind: 'info', title: `Skrypt ${e.video} wraca do poprawki`, body: e.issues[0] });
           break;
         }
         case 'viral.review': {
           const t = tile(e.product, e.video);
-          t.script = { ...t.script, status: 'gotowe', words: e.words, viral: { score: e.score, rewritten: e.rewritten, best: e.best } };
-          if (live && e.rewritten) get().toast({ kind: 'info', title: `Redaktor viralowy przepisał skrypt ${e.video}`, body: `Ocena oryginału: ${e.score}/10` });
+          t.script = { ...t.script, status: 'gotowe', words: e.words, viral: { score: e.score, rewritten: e.rewritten, rejected: e.rejected, best: e.best } };
+          if (live && e.rewritten) pendingToasts.push({ kind: 'info', title: `Redaktor viralowy przepisał skrypt ${e.video}`, body: `Ocena oryginału: ${e.score}/10` });
           break;
         }
         case 'viral.error':
-          if (live) get().toast({ kind: 'error', title: 'Redaktor viralowy nie zadziałał', body: `Zostają skrypty autora. ${e.error ?? ''}`.trim() });
+          if (live) pendingToasts.push({ kind: 'error', title: 'Redaktor viralowy nie zadziałał', body: `Zostają skrypty autora. ${e.error ?? ''}`.trim() });
           break;
         case 'voice.start':
           tile(e.product, e.video).voice = { status: 'generuje' };
@@ -278,21 +294,21 @@ export const useStore = create<Store>((set, get) => ({
         case 'publish.done': {
           const t = tile(e.product, e.video);
           t.publish.done.push(e.platform);
-          if (live) get().toast({ kind: 'ok', title: `Opublikowano: ${e.platform}`, body: `video_${e.video}` });
+          if (live) pendingToasts.push({ kind: 'ok', title: `Opublikowano: ${e.platform}`, body: `video_${e.video}` });
           break;
         }
         case 'publish.error': {
           const t = tile(e.product, e.video);
           t.publish.errors.push({ platform: e.platform, error: e.error });
-          if (live) get().toast({ kind: 'error', title: `Publikacja ${e.platform} nieudana`, body: `${e.error}\nPlik: ${e.path}` });
+          if (live) pendingToasts.push({ kind: 'error', title: `Publikacja ${e.platform} nieudana`, body: `${e.error}\nPlik: ${e.path}` });
           break;
         }
         case 'run.error':
-          if (live) get().toast({ kind: 'error', title: 'Błąd przebiegu', body: e.error });
+          if (live) pendingToasts.push({ kind: 'error', title: 'Błąd przebiegu', body: e.error });
           break;
         case 'run.done':
           patch.summary = { rows: e.rows, failures: e.failures };
-          if (live) get().toast({ kind: e.failures?.length ? 'error' : 'ok', title: 'Przebieg zakończony', body: e.failures?.length ? `${e.failures.length} problem(ów) — zobacz podsumowanie` : 'Bez błędów' });
+          if (live) pendingToasts.push({ kind: e.failures?.length ? 'error' : 'ok', title: 'Przebieg zakończony', body: e.failures?.length ? `${e.failures.length} problem(ów) — zobacz podsumowanie` : 'Bez błędów' });
           break;
         case 'log':
           patch.logs = [...s.logs.slice(-1500), { t: e.t, level: e.level, scope: e.scope, msg: e.msg, source: e.origin }];
@@ -302,8 +318,9 @@ export const useStore = create<Store>((set, get) => ({
           break;
       }
       return { ...s, ...patch, agents, tiles };
-    }),
-}));
+    }
+  }
+}
 
 export const ROLE_META: Record<string, { label: string; color: string; tw: string }> = {
   writer: { label: 'Autor skryptu', color: '#a78bfa', tw: 'text-writer' },
@@ -321,13 +338,23 @@ export function connectEvents() {
     const { events, status } = JSON.parse((m as MessageEvent).data);
     const st = useStore.getState();
     st.reset();
-    for (const e of events) st.ingest(e, false);
+    st.ingest(events, false);
     useStore.setState({ connected: true, running: !!status.run, workerRunning: !!status.worker, runArgs: status.run?.args ?? status.lastRunArgs ?? [] });
   });
+  // Live events are buffered and applied at most ~8×/s.
+  let buf: Ev[] = [];
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = () => {
+    timer = null;
+    const list = buf;
+    buf = [];
+    if (list.length) useStore.getState().ingest(list, true);
+  };
   es.onmessage = (m) => {
     const e = JSON.parse(m.data);
     if (e.type === 'gui.worker.started') useStore.setState({ workerRunning: true });
-    useStore.getState().ingest(e, true);
+    buf.push(e);
+    timer ??= setTimeout(flush, 120);
   };
   es.onerror = () => useStore.setState({ connected: false });
   return () => es.close();

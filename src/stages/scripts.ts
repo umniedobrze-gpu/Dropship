@@ -167,6 +167,7 @@ export async function runScriptsStage(product: Product, nums: number[]): Promise
     try {
       const s = await writeOne(product, n);
       writeJsonAtomic(scriptPath(product.id, n), s);
+      await invalidateAfterScript(product.id, n);
       await state.step(product.id, n, 'script', { status: 'done', path: scriptPath(product.id, n), error: undefined });
       await state.patchVideo(product.id, n, { angle: angleFor(n).id });
       return n;
@@ -269,10 +270,33 @@ export async function runViralEditor(product: Product, nums: number[]): Promise<
       } else log.info(`Skrypt ${s.numer}: ocena viralowa ${ocena}/10${ocena < minScore ? ' (brak nowej wersji, zostaje oryginał)' : ''}`);
 
       writeJsonAtomic(scriptPath(product.id, s.numer), result);
-      emit('viral.review', { product: product.id, video: s.numer, score: ocena, rewritten: !!result.viral?.przepisany, best: out.najlepszy === s.numer, words: result.liczba_slow });
+      if (result.viral?.przepisany) await invalidateAfterScript(product.id, s.numer);
+      emit('viral.review', { product: product.id, video: s.numer, score: ocena, rewritten: !!result.viral?.przepisany, rejected: !!result.viral?.odrzucona_wersja, best: out.najlepszy === s.numer, words: result.liczba_slow });
     }),
   );
   emit('viral.done', { product: product.id, best: out.najlepszy });
+}
+
+/**
+ * A new or changed script makes the old voice-over, timeline, video and captions stale: move them
+ * to output/<p>/_archiwum/ and reset the later steps, so they are produced again for the new text.
+ */
+export async function invalidateAfterScript(productId: string, n: number) {
+  const files = [
+    paths.out(productId, 'audio', `voice_${n}.mp3`),
+    paths.out(productId, 'audio', `voice_${n}.json`),
+    paths.out(productId, 'timeline', `timeline_${n}.json`),
+    paths.out(productId, 'video', `video_${n}.mp4`),
+    paths.out(productId, 'captions', `captions_${n}.json`),
+  ].filter((f) => fs.existsSync(f));
+  if (files.length) {
+    const dir = paths.out(productId, '_archiwum', new Date().toISOString().replace(/[:.]/g, '-'));
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of files) fs.renameSync(f, path.join(dir, path.basename(f)));
+    log.info(`Film ${n}: nowy skrypt — stary głos/film przeniesione do ${dir}`);
+  }
+  const v = state.video(productId, n);
+  if (files.length || v.voice.status !== 'pending' || v.video.status !== 'pending') await state.resetFrom(productId, n, 'voice');
 }
 
 export const readScript = (p: string, n: number) => readJson<ScriptFile>(scriptPath(p, n));
