@@ -4,7 +4,8 @@ import { TtsError, type TtsProvider, type VoiceConfig, type WordTimestamp } from
 
 /**
  * Official ElevenLabs API (one key of your own account, ELEVENLABS_API_KEY).
- * Not in the default provider list — add "elevenlabs-api" to tts.providers to use it.
+ * Used first automatically when ELEVENLABS_API_KEY is set. Without tts.voice.elevenlabs-api.voiceId
+ * the first voice of the account ("My Voices", else premade) is used.
  * No key rotation across accounts: on quota exhaustion the next *provider* is used.
  */
 const BASE = 'https://api.elevenlabs.io/v1';
@@ -15,7 +16,6 @@ export const elevenlabsApi: TtsProvider = {
 
   async check(vc: VoiceConfig) {
     if (!key()) return { available: false, permanent: true, reason: 'Brak ELEVENLABS_API_KEY w .env' };
-    if (!vc.voiceId) return { available: false, permanent: true, reason: 'Brak tts.voice.elevenlabs-api.voiceId w config.json' };
     const r = await fetch(`${BASE}/user/subscription`, { headers: { 'xi-api-key': key()! } });
     if (r.status === 401) return { available: false, permanent: true, reason: 'Klucz ElevenLabs odrzucony (401)' };
     if (!r.ok) return { available: false, reason: `ElevenLabs /user/subscription: HTTP ${r.status}` };
@@ -29,7 +29,8 @@ export const elevenlabsApi: TtsProvider = {
   },
 
   async synthesize(text: string, vc: VoiceConfig, workDir: string) {
-    const r = await fetch(`${BASE}/text-to-speech/${encodeURIComponent(String(vc.voiceId))}/with-timestamps?output_format=mp3_44100_128`, {
+    const voiceId = String(vc.voiceId || (await defaultVoice()));
+    const r = await fetch(`${BASE}/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps?output_format=mp3_44100_128`, {
       method: 'POST',
       headers: { 'xi-api-key': key()!, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -46,9 +47,28 @@ export const elevenlabsApi: TtsProvider = {
     };
     const out = path.join(workDir, 'eleven.mp3');
     fs.writeFileSync(out, Buffer.from(j.audio_base64, 'base64'));
-    return { audioFile: out, words: j.alignment ? charsToWords(j.alignment) : undefined, voice: String(vc.voiceId) };
+    return { audioFile: out, words: j.alignment ? charsToWords(j.alignment) : undefined, voice: voiceId };
   },
 };
+
+export interface ElevenVoice { voice_id: string; name: string; category?: string; labels?: Record<string, string> }
+
+/** Voices of the account (own/cloned + premade library voices added to it). */
+export async function listElevenVoices(): Promise<ElevenVoice[]> {
+  if (!key()) return [];
+  const r = await fetch(`${BASE}/voices`, { headers: { 'xi-api-key': key()! } });
+  if (!r.ok) throw new TtsError(r.status === 401 ? 'auth' : 'transient', `ElevenLabs /voices: HTTP ${r.status}`);
+  return ((await r.json()) as { voices: ElevenVoice[] }).voices ?? [];
+}
+
+let cachedDefault: string | null = null;
+async function defaultVoice(): Promise<string> {
+  if (cachedDefault) return cachedDefault;
+  const v = await listElevenVoices();
+  const pick = v.find((x) => x.category && x.category !== 'premade') ?? v[0];
+  if (!pick) throw new TtsError('config', 'Konto ElevenLabs nie ma żadnego głosu — dodaj głos w Voice Library albo wpisz voiceId w Ustawieniach');
+  return (cachedDefault = pick.voice_id);
+}
 
 function charsToWords(a: { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] }): WordTimestamp[] {
   const words: WordTimestamp[] = [];

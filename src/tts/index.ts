@@ -57,7 +57,8 @@ export interface SynthesizeOptions {
  */
 export async function synthesize(text: string, opts: SynthesizeOptions): Promise<SynthesizeResult> {
   const cfg = loadConfig().tts;
-  const order = opts.only ? [opts.only] : cfg.providers;
+  // With an ElevenLabs API key in .env the official API goes first (best Polish voice), the rest stay as fallback.
+  const order = opts.only ? [opts.only] : process.env.ELEVENLABS_API_KEY?.trim() ? ['elevenlabs-api', ...cfg.providers.filter((p) => p !== 'elevenlabs-api' && p !== 'elevenlabs-web')] : cfg.providers;
   const jsonPath = opts.outPath.replace(/\.mp3$/i, '.json');
   if (fs.existsSync(opts.outPath) || fs.existsSync(jsonPath)) throw new PipelineError(ErrorCode.TTS_FAILED, `Wynik już istnieje: ${opts.outPath}`, false);
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Mic, CheckCircle2, XCircle, FlaskConical, KeyRound } from 'lucide-react';
 import { api } from '../lib/api';
-import { useApi } from '../lib/hooks';
+import { useApi, useConfig } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { dateTime, secs } from '../lib/format';
 import { Badge, Button, Empty, Section, Spinner } from '../components/ui';
@@ -80,6 +80,8 @@ export function VoiceView() {
         <p className="mt-4 text-xs text-ink-500">ElevenLabs przez logowanie kontem (elevenlabs-web) jest celowo nieaktywny — ElevenLabs nie udostępnia takiego mechanizmu dla aplikacji zewnętrznych. Oficjalne API: provider „elevenlabs-api” z kluczem jednego, własnego konta (pokazywana jest tylko końcówka klucza).</p>
       </Section>
 
+      <ElevenVoices />
+
       {testOut && (
         <Section title="Wynik testu">
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-xl bg-ink-950 p-4 font-mono text-xs text-ink-300">{testOut.join('\n')}</pre>
@@ -99,5 +101,42 @@ export function VoiceView() {
         </div>
       </Section>
     </div>
+  );
+}
+
+/** ElevenLabs (official API, key in .env): pick the voice for the voice-overs. */
+function ElevenVoices() {
+  const { data, error } = useApi<{ hasKey: boolean; voices: Array<{ id: string; name: string; category?: string; labels: Record<string, string> }> }>('/api/tts/elevenlabs/voices');
+  const { config, save } = useConfig();
+  const toast = useStore((s) => s.toast);
+  const current = config?.tts?.voice?.['elevenlabs-api']?.voiceId ?? '';
+  const choose = async (id: string, name: string) => {
+    if (!config) return;
+    const next = structuredClone(config);
+    next.tts.voice['elevenlabs-api'] = { ...(next.tts.voice['elevenlabs-api'] ?? { modelId: 'eleven_multilingual_v2', stability: 0.5, similarity: 0.75 }), voiceId: id };
+    await save(next);
+    toast({ kind: 'ok', title: `Głos ElevenLabs: ${name}`, body: 'Kolejne voiceovery użyją tego głosu.' });
+  };
+  return (
+    <Section title="ElevenLabs — głos lektora" desc="Oficjalne API ElevenLabs z Twoim kluczem. Gdy klucz jest w .env, ElevenLabs czyta jako pierwszy, a edge-tts zostaje jako zapas.">
+      {error && <div className="text-sm text-rose-300">{String(error)}</div>}
+      {data && !data.hasKey && (
+        <div className="text-sm text-ink-300">
+          Brak klucza. Wejdź na elevenlabs.io → Profile → API Keys, utwórz klucz i dopisz do pliku <code className="font-mono">.env</code> w folderze projektu linię <code className="font-mono">ELEVENLABS_API_KEY=twój_klucz</code>, potem uruchom panel ponownie (Ctrl+C, npm run gui).
+        </div>
+      )}
+      {data?.hasKey && !data.voices.length && <div className="text-sm text-ink-300">Konto nie ma głosów. Dodaj głos w ElevenLabs → Voice Library (np. polski lektor) i odśwież.</div>}
+      {data?.hasKey && data.voices.length > 0 && (
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {data.voices.map((v) => (
+            <button key={v.id} onClick={() => choose(v.id, v.name)} className={`rounded-xl border p-3 text-left text-sm transition ${current === v.id ? 'border-emerald-400/50 bg-emerald-500/10' : 'border-white/[0.06] hover:bg-white/[0.04]'}`}>
+              <div className="font-bold">{v.name} {current === v.id && <Badge color="#34d399">wybrany</Badge>}</div>
+              <div className="mt-1 text-xs text-ink-400">{[v.category, ...Object.values(v.labels)].filter(Boolean).join(' · ')}</div>
+            </button>
+          ))}
+        </div>
+      )}
+      {data?.hasKey && !current && data.voices.length > 0 && <div className="mt-3 text-xs text-ink-400">Nie wybrano głosu — użyty zostanie pierwszy własny głos konta.</div>}
+    </Section>
   );
 }

@@ -23,7 +23,15 @@ export interface Config {
     extraArgs: string[];
   };
   scripts: {
-    minWords: number; maxWords: number; maxRewrites: number; angles: Angle[];
+    /** script length in characters (with spaces); default 280–550 */
+    minChars?: number;
+    maxChars?: number;
+    /** max spoken length the writers aim for (s); default 30 */
+    maxSeconds?: number;
+    /** legacy, unused */
+    minWords?: number;
+    maxWords?: number;
+    maxRewrites: number; angles: Angle[];
     /** Redaktor viralowy: ocenia wszystkie skrypty produktu i przepisuje te z oceną < minScore. */
     viral?: { enabled: boolean; minScore: number };
     /** true: any note of the LLM validator blocks a script after the last attempt (default: only hard checks block). */

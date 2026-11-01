@@ -117,15 +117,17 @@ for (const id of products) {
     for (const n of nums) {
       const v = state.video(id, n);
       let words: number | undefined;
+      let chars: number | undefined;
       let viral: unknown;
       try {
         const s = JSON.parse(fs.readFileSync(scriptPath(id, n), 'utf8'));
         words = s.liczba_slow;
+        chars = s.liczba_znakow;
         viral = s.viral ? { score: s.viral.ocena, rewritten: !!s.viral.przepisany, rejected: !!s.viral.odrzucona_wersja } : undefined;
       } catch {
         /* no script yet */
       }
-      emit('video.status', { product: id, video: n, script: v.script.status, voice: v.voice.status, videoStep: v.video.status, words, viral, provider: v.voice.provider, durationMs: v.voice.durationMs, path: v.video.path });
+      emit('video.status', { product: id, video: n, script: v.script.status, voice: v.voice.status, videoStep: v.video.status, words, chars, viral, provider: v.voice.provider, durationMs: v.voice.durationMs, path: v.video.path });
     }
     emit('stage.start', { stage: 'scripts', product: id, videos: nums });
     const scripts = await runScriptsStage(product, nums);

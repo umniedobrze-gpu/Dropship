@@ -286,7 +286,7 @@ export function PipelineView() {
                   <div className="mt-1 flex items-center gap-2 text-xs">
                     <span style={{ color: ROLE_META[role].color }} className="font-semibold">{ROLE_META[role].label}</span>
                     {t.script.attempt > 0 && <Badge color="#fb923c">próba {t.script.attempt + 1}</Badge>}
-                    {t.script.words && <span className="text-ink-400">{t.script.words} słów</span>}
+                    {(t.script.chars || t.script.words) && <span className="text-ink-400">{t.script.chars ? `${t.script.chars} znaków` : `${t.script.words} słów`}</span>}
                     {t.script.viral && <Badge color={t.script.viral.rewritten ? '#f43f5e' : t.script.viral.score >= 7 ? '#34d399' : '#fbbf24'}>{t.script.viral.rewritten ? `przepisany · ${t.script.viral.score}/10` : t.script.viral.rejected ? `viral ${t.script.viral.score}/10 · poprawka odrzucona` : `viral ${t.script.viral.score}/10`}</Badge>}
                     {t.script.viral?.best && <Badge color="#a78bfa">najlepszy</Badge>}
                   </div>

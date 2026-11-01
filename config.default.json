@@ -23,8 +23,9 @@
     "extraArgs": []
   },
   "scripts": {
-    "minWords": 90,
-    "maxWords": 160,
+    "minChars": 280,
+    "maxChars": 550,
+    "maxSeconds": 30,
     "maxRewrites": 2,
     "angles": [
       {

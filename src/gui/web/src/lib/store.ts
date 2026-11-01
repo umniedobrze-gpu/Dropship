@@ -35,7 +35,7 @@ export interface AgentRun {
 export interface VideoTile {
   product: string;
   n: number;
-  script: { status: AgentStatus; attempt: number; agentId?: string; words?: number; issues?: string[]; viral?: { score: number; rewritten: boolean; rejected?: boolean; best?: boolean } };
+  script: { status: AgentStatus; attempt: number; agentId?: string; words?: number; chars?: number; issues?: string[]; viral?: { score: number; rewritten: boolean; rejected?: boolean; best?: boolean } };
   voice: { status: 'czeka' | 'generuje' | 'gotowe' | 'błąd'; provider?: string; durationMs?: number; error?: string };
   video: { status: 'czeka' | 'montaż' | 'render' | 'gotowe' | 'błąd'; agentId?: string; pct: number; shots?: number; source?: string; preset?: string; music?: string; path?: string; qa?: Record<string, unknown> };
   publish: { planned: string[]; done: string[]; errors: Array<{ platform: string; error: string }>; unpublished?: { reason: string; path: string }; approval?: boolean };
@@ -240,9 +240,9 @@ function applyEvent(s: Store, e: Ev, live: boolean): Store {
         }
         case 'script.validation': {
           const t = tile(e.product, e.video);
-          t.script = { ...t.script, status: e.accepted ? 'gotowe' : 'poprawka', words: e.words, issues: e.issues, attempt: e.attempt };
+          t.script = { ...t.script, status: e.accepted ? 'gotowe' : 'poprawka', words: e.words, chars: e.chars, issues: e.issues, attempt: e.attempt };
           const vId = `${e.product}#${e.video}:validator:${e.attempt}`;
-          if (agents[vId]) agent(vId).bubbles.push({ kind: 'validation', text: e.accepted ? `Zaakceptowany (${e.words} słów)` : `Odrzucony:\n• ${e.issues.join('\n• ')}`, t: e.t, ok: e.accepted });
+          if (agents[vId]) agent(vId).bubbles.push({ kind: 'validation', text: e.accepted ? `Zaakceptowany (${e.chars ? `${e.chars} znaków` : `${e.words} słów`})` : `Odrzucony:\n• ${e.issues.join('\n• ')}`, t: e.t, ok: e.accepted });
           if (live && !e.accepted) pendingToasts.push({ kind: 'info', title: `Skrypt ${e.video} wraca do poprawki`, body: e.issues[0] });
           break;
         }
@@ -255,14 +255,14 @@ function applyEvent(s: Store, e: Ev, live: boolean): Store {
         case 'video.status': {
           // Steps finished in an earlier run (skipped now) still show as done.
           const t = tile(e.product, e.video);
-          if (e.script === 'done') t.script = { ...t.script, status: 'gotowe', words: e.words ?? t.script.words, viral: e.viral ?? t.script.viral };
+          if (e.script === 'done') t.script = { ...t.script, status: 'gotowe', words: e.words ?? t.script.words, chars: e.chars ?? t.script.chars, viral: e.viral ?? t.script.viral };
           if (e.voice === 'done') t.voice = { status: 'gotowe', provider: e.provider, durationMs: e.durationMs };
           if (e.videoStep === 'done') t.video = { ...t.video, status: 'gotowe', pct: 100, path: e.path };
           break;
         }
         case 'viral.review': {
           const t = tile(e.product, e.video);
-          t.script = { ...t.script, status: 'gotowe', words: e.words, viral: { score: e.score, rewritten: e.rewritten, rejected: e.rejected, best: e.best } };
+          t.script = { ...t.script, status: 'gotowe', words: e.words, chars: e.chars ?? t.script.chars, viral: { score: e.score, rewritten: e.rewritten, rejected: e.rejected, best: e.best } };
           if (live && e.rewritten) pendingToasts.push({ kind: 'info', title: `Redaktor viralowy przepisał skrypt ${e.video}`, body: `Ocena oryginału: ${e.score}/10` });
           break;
         }

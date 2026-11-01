@@ -42,9 +42,10 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
     ],
   },
   {
-    title: 'Skrypty', desc: 'Długość i liczba poprawek.', fields: [
-      { path: 'scripts.minWords', label: 'Minimum słów', desc: 'Ok. 90 słów ≈ 35 s czytania.', kind: 'number', min: 40, max: 400 },
-      { path: 'scripts.maxWords', label: 'Maksimum słów', desc: 'Ok. 160 słów ≈ 60 s.', kind: 'number', min: 60, max: 500 },
+    title: 'Skrypty', desc: 'Długość (w znakach), CTA i liczba poprawek.', fields: [
+      { path: 'scripts.minChars', label: 'Minimum znaków', desc: 'Ze spacjami. Domyślnie 280.', kind: 'number', min: 100, max: 2000 },
+      { path: 'scripts.maxChars', label: 'Maksimum znaków', desc: 'Ze spacjami. Domyślnie 550 (ok. 30 s czytania).', kind: 'number', min: 150, max: 3000 },
+      { path: 'scripts.maxSeconds', label: 'Maks. długość czytania [s]', desc: 'Podawane autorom jako cel. Domyślnie 30.', kind: 'number', min: 10, max: 120 },
       { path: 'scripts.maxRewrites', label: 'Maks. poprawek', desc: 'Ile razy walidator może odesłać skrypt do przepisania.', kind: 'number', min: 0, max: 5 },
       { path: 'scripts.cta.mode', label: 'Wezwanie do działania (CTA)', desc: 'Jak kończy się każdy skrypt: lektor, ekran końcowy filmu i opisy na platformach mówią to samo.', kind: 'select', options: [['profile', '„Link znajduje się w moim profilu”'], ['comment', 'Napisz komentarz „…”, a wyślę link'], ['website', 'Wejdź na stronę (adres niżej)'], ['custom', 'Własny tekst (niżej)']] },
       { path: 'scripts.cta.keyword', label: 'CTA: słowo do komentarza', desc: 'Dla „Napisz komentarz”: słowo, które widz ma wpisać, np. LAMPA.', kind: 'text' },

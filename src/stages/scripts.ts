@@ -19,6 +19,7 @@ export interface ScriptFile {
   hook: string;
   tekst: string;
   liczba_slow: number;
+  liczba_znakow?: number;
   szacowany_czas_s: number;
   kat_narracji: string;
   kat_id: string;
@@ -49,8 +50,15 @@ export function writerModel(n: number): string | undefined {
 export const scriptPath = (p: string, n: number) => paths.out(p, 'scripts', `script_${n}.json`);
 
 export const countWords = (t: string) => t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
-// Polish voice-over pace ≈ 2.6 words/s (≈155 wpm).
-const estSeconds = (words: number) => Math.round(words / 2.6);
+/** Script length in characters, spaces included (normalised whitespace). */
+export const countChars = (t: string) => t.replace(/\s+/g, ' ').trim().length;
+/** Length limits of a script (Ustawienia → Skrypty). */
+export function lengthLimits() {
+  const c = loadConfig().scripts;
+  return { minChars: c.minChars ?? 280, maxChars: c.maxChars ?? 550, maxSeconds: c.maxSeconds ?? 30 };
+}
+// Polish voice-over pace ≈ 16 characters/s (incl. spaces).
+const estSeconds = (chars: number) => Math.round(chars / 16);
 
 const VISUAL_MARKERS = [
   /[\[\]\(\)\*#]/, /\p{Extended_Pictographic}/u,
@@ -58,11 +66,12 @@ const VISUAL_MARKERS = [
 ];
 
 /** Cheap deterministic checks run before the LLM validator. */
-export function staticChecks(text: string, product: Product, cfg = loadConfig().scripts): string[] {
+export function staticChecks(text: string, product: Product): string[] {
   const issues: string[] = [];
-  const words = countWords(text);
-  if (words < cfg.minWords) issues.push(`Za krótki: ${words} słów, minimum ${cfg.minWords}.`);
-  if (words > cfg.maxWords) issues.push(`Za długi: ${words} słów, maksimum ${cfg.maxWords}.`);
+  const { minChars, maxChars } = lengthLimits();
+  const chars = countChars(text);
+  if (chars < minChars) issues.push(`Za krótki: ${chars} znaków, minimum ${minChars} (ze spacjami).`);
+  if (chars > maxChars) issues.push(`Za długi: ${chars} znaków, maksimum ${maxChars} (ze spacjami). Skróć do ${maxChars} znaków.`);
   for (const re of VISUAL_MARKERS) {
     const m = text.match(re);
     if (m) issues.push(`Wygląda na instrukcję wizualną lub znak nie do przeczytania: „${m[0]}”. Zostaw wyłącznie tekst mówiony.`);
@@ -78,6 +87,12 @@ export function staticChecks(text: string, product: Product, cfg = loadConfig().
 }
 
 const VALIDATOR_SCHEMA = { type: 'object', required: ['zaakceptowany'], properties: { zaakceptowany: { type: 'boolean' }, problemy: { type: 'array', items: { type: 'string' } }, sugestie: { type: 'array', items: { type: 'string' } } } };
+
+/** Length rule appended to writer/editor prompts (also overrides an older word limit in an edited prompt). */
+function lengthInstruction(): string {
+  const { minChars, maxChars, maxSeconds } = lengthLimits();
+  return `\n\nDŁUGOŚĆ — OBOWIĄZKOWO: tekst lektora ma od ${minChars} do ${maxChars} znaków ze spacjami (to maks. ${maxSeconds} sekund czytania). Policz znaki przed odpowiedzią. Krócej niż ${minChars} albo dłużej niż ${maxChars} znaków = skrypt odrzucony. Ta zasada zastępuje każdy inny limit długości podany wyżej.\n`;
+}
 
 /** Facts that are allowed although they are not in the product data. */
 function validatorContext(): string {
@@ -113,7 +128,8 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
   const angle = angleFor(n);
   const brief = productBrief(product);
   const system =
-    loadPrompt('script-writer.system.md', { minWords: cfg.scripts.minWords, maxWords: cfg.scripts.maxWords }) +
+    loadPrompt('script-writer.system.md', { ...lengthLimits(), minWords: lengthLimits().minChars, maxWords: lengthLimits().maxChars }) +
+    lengthInstruction() +
     '\n\nNAZWA PRODUKTU: jeśli nazwa handlowa jest niezręczna do odmiany (np. „Lampka księżyc 3D”), nie odmieniaj jej na siłę — opisz produkt naturalnie, np. „lampka w kształcie księżyca”.\n' +
     ctaScriptInstruction();
 
@@ -141,10 +157,10 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
     last = await validateText(product, n, writer.tekst, attempt);
     const issues = last.issues;
 
-    emit('script.validation', { product: product.id, video: n, attempt, accepted: !issues.length, issues, words: countWords(writer.tekst) });
+    emit('script.validation', { product: product.id, video: n, attempt, accepted: !issues.length, issues, words: countWords(writer.tekst), chars: countChars(writer.tekst) });
     rewrites = attempt;
     if (!issues.length) {
-      log.ok(`Skrypt ${n} (${angle.name}) zaakceptowany po ${attempt} poprawkach, ${countWords(writer.tekst)} słów`);
+      log.ok(`Skrypt ${n} (${angle.name}) zaakceptowany po ${attempt} poprawkach, ${countChars(writer.tekst)} znaków`);
       break;
     }
     log.warn(`Skrypt ${n} odrzucony (próba ${attempt + 1}): ${issues.join(' | ')}`);
@@ -158,7 +174,7 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
   if (last.issues.length) {
     // Only the LLM validator's notes are left: keep the film, record the notes, let the viral editor look at it.
     log.warn(`Skrypt ${n}: przyjęty z uwagami walidatora po ${cfg.scripts.maxRewrites} poprawkach (twarde testy przeszły).`);
-    emit('script.validation', { product: product.id, video: n, attempt: cfg.scripts.maxRewrites, accepted: true, warned: true, issues: last.issues, words: countWords(writer!.tekst) });
+    emit('script.validation', { product: product.id, video: n, attempt: cfg.scripts.maxRewrites, accepted: true, warned: true, issues: last.issues, words: countWords(writer!.tekst), chars: countChars(writer!.tekst) });
   }
 
   const words = countWords(writer!.tekst);
@@ -167,7 +183,8 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
     hook: writer!.hook.trim(),
     tekst: writer!.tekst,
     liczba_slow: words,
-    szacowany_czas_s: estSeconds(words),
+    liczba_znakow: countChars(writer!.tekst),
+    szacowany_czas_s: estSeconds(countChars(writer!.tekst)),
     kat_narracji: angle.name,
     kat_id: angle.id,
     ocena_produktu: writer!.ocena_produktu,
@@ -254,7 +271,7 @@ export async function runViralEditor(product: Product, nums: number[]): Promise<
       role: 'viral',
       meta: { product: product.id, video: 0 },
       name: `viral-${product.id}`,
-      systemPrompt: loadPrompt('script-viral.system.md', { minScore, minWords: cfg.scripts.minWords, maxWords: cfg.scripts.maxWords }) + ctaScriptInstruction(),
+      systemPrompt: loadPrompt('script-viral.system.md', { minScore, ...lengthLimits(), minWords: lengthLimits().minChars, maxWords: lengthLimits().maxChars }) + lengthInstruction() + ctaScriptInstruction(),
       prompt: loadPrompt('script-viral.user.md', { product: productBrief(product), scripts: list, minScore }),
       schema: VIRAL_SCHEMA,
     });
@@ -285,10 +302,10 @@ export async function runViralEditor(product: Product, nums: number[]): Promise<
           const words = countWords(newText);
           const hook = o?.nowy_hook?.trim() || newText.split(/(?<=[.!?])\s+/).slice(0, 1).join(' ');
           result = {
-            ...s, hook, tekst: newText, liczba_slow: words, szacowany_czas_s: estSeconds(words),
+            ...s, hook, tekst: newText, liczba_slow: words, liczba_znakow: countChars(newText), szacowany_czas_s: estSeconds(countChars(newText)),
             viral: { ...base, przepisany: true, oryginal: { hook: s.hook, tekst: s.tekst, liczba_slow: s.liczba_slow, szacowany_czas_s: s.szacowany_czas_s } },
           };
-          log.ok(`Redaktor viralowy przepisał skrypt ${s.numer} (ocena ${ocena}/10, ${words} słów)`);
+          log.ok(`Redaktor viralowy przepisał skrypt ${s.numer} (ocena ${ocena}/10, ${countChars(newText)} znaków)`);
         } else {
           result = { ...s, viral: { ...base, przepisany: false, odrzucona_wersja: { tekst: newText, problemy: issues } } };
           log.warn(`Skrypt ${s.numer}: wersja redaktora viralowego odrzucona przez walidację — zostaje oryginał. ${issues.join(' | ')}`);
@@ -297,7 +314,7 @@ export async function runViralEditor(product: Product, nums: number[]): Promise<
 
       writeJsonAtomic(scriptPath(product.id, s.numer), result);
       if (result.viral?.przepisany) await invalidateAfterScript(product.id, s.numer);
-      emit('viral.review', { product: product.id, video: s.numer, score: ocena, rewritten: !!result.viral?.przepisany, rejected: !!result.viral?.odrzucona_wersja, best: out.najlepszy === s.numer, words: result.liczba_slow });
+      emit('viral.review', { product: product.id, video: s.numer, score: ocena, rewritten: !!result.viral?.przepisany, rejected: !!result.viral?.odrzucona_wersja, best: out.najlepszy === s.numer, words: result.liczba_slow, chars: result.liczba_znakow ?? countChars(result.tekst) });
     }),
   );
   emit('viral.done', { product: product.id, best: out.najlepszy });

@@ -21,6 +21,7 @@ import { productRoutes, mediaDirOf } from './products.js';
 import { sendFile } from './files.js';
 import { insideAllowed, mask, openInExplorer } from './util.js';
 import { resolveGemini } from '../../agents/runner.js';
+import { listElevenVoices } from '../../tts/providers/elevenlabs-api.js';
 
 const PORT = Number(process.env.GUI_PORT || 4000);
 const HOST = '127.0.0.1';
@@ -296,6 +297,17 @@ app.get('/api/engines', async () => {
     return { claude: { installed: true, loggedIn: !!j.loggedIn, authMethod: j.authMethod, email: j.email ?? null, subscription: j.subscriptionType ?? null }, gemini };
   } catch {
     return { claude: { installed: true, loggedIn: /logged in/i.test(r.stdout) && !/not logged/i.test(r.stdout) }, gemini };
+  }
+});
+
+/** Voices of the user's ElevenLabs account (needs ELEVENLABS_API_KEY). */
+app.get('/api/tts/elevenlabs/voices', async (_req, reply) => {
+  if (!process.env.ELEVENLABS_API_KEY?.trim()) return { hasKey: false, voices: [] };
+  try {
+    const v = await listElevenVoices();
+    return { hasKey: true, voices: v.map((x) => ({ id: x.voice_id, name: x.name, category: x.category, labels: x.labels ?? {} })) };
+  } catch (e) {
+    return reply.code(502).send({ error: (e as Error).message });
   }
 });
 

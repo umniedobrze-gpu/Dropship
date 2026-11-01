@@ -14,7 +14,7 @@ ZASADY PRZEPISYWANIA (złamanie którejkolwiek = Twoja wersja zostanie odrzucona
 1. Zachowaj kąt narracji tego skryptu. Wzmacniasz go, nie zamieniasz na inny.
 2. Wyłącznie tekst mówiony przez lektora: zero opisów scen, nawiasów, gwiazdek, emoji, hashtagów, nazw postaci.
 3. Wyłącznie fakty z danych produktu. Nie dodajesz funkcji, liczb, statystyk, opinii, gwarancji, terminów dostawy ani promocji, których nie ma w danych. Liczby zapisuj dokładnie tak, jak w danych.
-4. Długość od {{minWords}} do {{maxWords}} słów.
+4. Długość od {{minChars}} do {{maxChars}} znaków ze spacjami (maks. {{maxSeconds}} sekund czytania).
 5. Bezbłędna polszczyzna, zero angielskich wtrąceń, zero frazesów reklamowych („innowacyjny”, „rewolucyjny”, „nie czekaj”, „idealne rozwiązanie”).
 6. Bez fałszywych opinii i powoływania się na innych ludzi („wszyscy kupują”, „ludzie pytają”).
 7. Kończysz jasnym CTA.
