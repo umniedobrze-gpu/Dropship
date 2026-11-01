@@ -1,0 +1,216 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Save, RotateCcw, KeyRound, CheckCircle2, XCircle, Cpu, Plug } from 'lucide-react';
+import { api } from '../lib/api';
+import { useApi, useConfig, type AnyConfig } from '../lib/hooks';
+import { useStore } from '../lib/store';
+import { Badge, Button, Section, Spinner, Toggle } from '../components/ui';
+
+type Kind = 'text' | 'number' | 'bool' | 'select' | 'list' | 'color';
+interface Spec { path: string; label: string; desc: string; kind: Kind; options?: Array<[string, string]>; step?: number; min?: number; max?: number }
+
+const get = (o: AnyConfig, p: string) => p.split('.').reduce<any>((a, k) => a?.[k], o);
+const set = (o: AnyConfig, p: string, v: unknown): AnyConfig => {
+  const copy = structuredClone(o);
+  const keys = p.split('.');
+  let cur: any = copy;
+  for (const k of keys.slice(0, -1)) cur = cur[k] ??= {};
+  cur[keys[keys.length - 1]] = v;
+  return copy;
+};
+import { MODEL_OPTIONS } from '../lib/models';
+const TIER = MODEL_OPTIONS;
+
+const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
+  {
+    title: 'Ogólne', desc: 'Podstawy każdego przebiegu.', fields: [
+      { path: 'shopName', label: 'Nazwa sklepu', desc: 'Pokazywana na ekranie CTA i podawana agentom do wezwania do działania.', kind: 'text' },
+      { path: 'videosPerProduct', label: 'Filmów na produkt', desc: 'Domyślna liczba filmów, gdy nie wybierzesz innej przy starcie.', kind: 'number', min: 1, max: 20 },
+    ],
+  },
+  {
+    title: 'Agenci i modele', desc: 'Silnik agentów (FCC / Claude Code) i model dla każdej roli. FCC kieruje poziomy opus/sonnet/haiku do providerów ustawionych w swoim Admin UI.', fields: [
+      { path: 'agents.command', label: 'Komenda agenta', desc: '„auto” próbuje kolejno fcc-claude, potem claude.', kind: 'text' },
+      { path: 'agents.models.writer', label: 'Model: autor skryptów', desc: 'Najważniejsza rola — tu daj najmocniejszy model w polskim.', kind: 'select', options: TIER },
+      { path: 'agents.models.validator', label: 'Model: walidator', desc: 'Sprawdza skrypty; może być szybszy i tańszy.', kind: 'select', options: TIER },
+      { path: 'agents.models.editor', label: 'Model: montażysta', desc: 'Projektuje timeline montażu każdego filmu.', kind: 'select', options: TIER },
+      { path: 'agents.models.captions', label: 'Model: opisy i hashtagi', desc: 'Opisy pod każdą platformę.', kind: 'select', options: TIER },
+      { path: 'agents.parallel', label: 'Agenci równolegle', desc: 'Ilu agentów pracuje naraz (limity darmowych providerów mogą wymagać mniej).', kind: 'number', min: 1, max: 10 },
+      { path: 'agents.timeoutSec', label: 'Limit czasu agenta [s]', desc: 'Po tym czasie agent jest przerywany i jego krok się nie udaje.', kind: 'number', min: 30, max: 1800 },
+      { path: 'agents.useJsonSchema', label: 'Structured output (--json-schema)', desc: 'Włącz tylko, jeśli model za FCC to obsługuje.', kind: 'bool' },
+    ],
+  },
+  {
+    title: 'Skrypty', desc: 'Długość i liczba poprawek.', fields: [
+      { path: 'scripts.minWords', label: 'Minimum słów', desc: 'Ok. 90 słów ≈ 35 s czytania.', kind: 'number', min: 40, max: 400 },
+      { path: 'scripts.maxWords', label: 'Maksimum słów', desc: 'Ok. 160 słów ≈ 60 s.', kind: 'number', min: 60, max: 500 },
+      { path: 'scripts.maxRewrites', label: 'Maks. poprawek', desc: 'Ile razy walidator może odesłać skrypt do przepisania.', kind: 'number', min: 0, max: 5 },
+    ],
+  },
+  {
+    title: 'Głos', desc: 'Kolejność providerów to lista w tts.providers (edytuj w config.json). Tutaj: głos i parametry.', fields: [
+      { path: 'tts.voice.edge-tts.voice', label: 'Głos Edge TTS', desc: 'Polskie głosy neuronowe Microsoft.', kind: 'select', options: [['pl-PL-MarekNeural', 'Marek (męski)'], ['pl-PL-ZofiaNeural', 'Zofia (żeński)']] },
+      { path: 'tts.voice.edge-tts.rate', label: 'Tempo Edge TTS', desc: 'np. +8% (szybciej) lub -5% (wolniej).', kind: 'text' },
+      { path: 'tts.voice.edge-tts.pitch', label: 'Wysokość Edge TTS', desc: 'np. +0Hz, -2Hz.', kind: 'text' },
+      { path: 'tts.voice.elevenlabs-api.voiceId', label: 'ElevenLabs API: voiceId', desc: 'Tylko dla providera elevenlabs-api (oficjalne API, klucz w .env).', kind: 'text' },
+      { path: 'tts.voice.elevenlabs-api.stability', label: 'ElevenLabs: stability', desc: '0–1. Niżej = bardziej ekspresyjnie, wyżej = stabilniej.', kind: 'number', step: 0.05, min: 0, max: 1 },
+      { path: 'tts.voice.elevenlabs-api.similarity', label: 'ElevenLabs: similarity', desc: '0–1. Jak mocno trzymać się barwy głosu.', kind: 'number', step: 0.05, min: 0, max: 1 },
+      { path: 'tts.voice.local-xtts.speakerWav', label: 'XTTS: próbka głosu', desc: 'Ścieżka do 6–15 s nagrania. Licencja XTTS-v2: tylko niekomercyjnie.', kind: 'text' },
+    ],
+  },
+  {
+    title: 'Wideo', desc: 'Wygląd i parametry renderu.', fields: [
+      { path: 'video.captionStyle', label: 'Styl napisów', desc: '„auto” = decyduje agent montażu.', kind: 'select', options: [['auto', 'auto (agent)'], ['pop', 'pop'], ['karaoke', 'karaoke'], ['box', 'box']] },
+      { path: 'video.accentColor', label: 'Kolor akcentu', desc: 'Wyróżnione słowa i przycisk CTA.', kind: 'color' },
+      { path: 'video.musicVolume', label: 'Głośność muzyki', desc: '0–1, muzyka z assets/music ściszona pod głos (domyślnie 0.08).', kind: 'number', step: 0.01, min: 0, max: 1 },
+      { path: 'video.tailMs', label: 'Ogon po głosie [ms]', desc: 'Ile filmu po ostatnim słowie (CTA zostaje na ekranie).', kind: 'number', step: 100, min: 0, max: 5000 },
+      { path: 'video.renderParallel', label: 'Rendery równolegle', desc: 'Render jest ciężki dla CPU — 1–2 to rozsądne minimum.', kind: 'number', min: 1, max: 5 },
+      { path: 'video.maxRerenders', label: 'Maks. ponownych renderów', desc: 'Gdy QA (ffprobe) wykryje problem.', kind: 'number', min: 0, max: 5 },
+    ],
+  },
+  {
+    title: 'Publikacja', desc: 'Przełącznik po renderze, platformy i odstępy.', fields: [
+      { path: 'publish.autoAfterRender', label: 'Publikuj filmy po renderze', desc: 'OFF: film zostaje na dysku, nic nie trafia do kolejki — publikujesz ręcznie z zakładki Filmy.', kind: 'bool' },
+      ...(['tiktok', 'facebook', 'youtube', 'instagram'] as const).flatMap((p): Spec[] => [
+        { path: `publish.platforms.${p}.enabled`, label: `${p}: włączona`, desc: 'Czy platforma w ogóle bierze udział w publikacji.', kind: 'bool' },
+        { path: `publish.platforms.${p}.auto`, label: `${p}: automatycznie`, desc: 'OFF = tylko ręcznie („Opublikuj teraz”), nawet gdy publikacja po renderze jest włączona.', kind: 'bool' },
+      ]),
+      { path: 'publish.platforms.tiktok.privacyLevel', label: 'TikTok: prywatność', desc: 'Bez audytu aplikacji TikTok dozwolone jest tylko SELF_ONLY.', kind: 'select', options: [['SELF_ONLY', 'SELF_ONLY (prywatne)'], ['PUBLIC_TO_EVERYONE', 'PUBLIC_TO_EVERYONE'], ['MUTUAL_FOLLOW_FRIENDS', 'znajomi'], ['FOLLOWER_OF_CREATOR', 'obserwujący']] },
+      { path: 'publish.platforms.tiktok.mode', label: 'TikTok: tryb', desc: '„inbox” wysyła do skrzynki w aplikacji (bez audytu), publikujesz jednym kliknięciem.', kind: 'select', options: [['direct', 'direct'], ['inbox', 'inbox']] },
+      { path: 'publish.platforms.youtube.privacyStatus', label: 'YouTube: prywatność', desc: 'Niezweryfikowany projekt API i tak ustawi „private”.', kind: 'select', options: [['public', 'public'], ['unlisted', 'unlisted'], ['private', 'private']] },
+      { path: 'publish.spacing.minHours', label: 'Odstęp min [h]', desc: 'Minimalny odstęp między postami na jednej platformie.', kind: 'number', step: 0.5, min: 0, max: 48 },
+      { path: 'publish.spacing.maxHours', label: 'Odstęp max [h]', desc: 'Odstęp jest losowany z przedziału min–max.', kind: 'number', step: 0.5, min: 0, max: 72 },
+      { path: 'publish.maxRetries', label: 'Ponowienia uploadu', desc: 'Przy błędach przejściowych i limitach.', kind: 'number', min: 0, max: 10 },
+    ],
+  },
+  {
+    title: 'Ścieżki', desc: 'Puste = domyślne (output/ i products/ w folderze projektu). Zmiana działa po restarcie panelu.', fields: [
+      { path: 'paths.output', label: 'Folder output', desc: 'Gdzie lądują skrypty, audio i filmy.', kind: 'text' },
+      { path: 'paths.products', label: 'Folder produktów', desc: 'Gdzie leżą produkty (foldery produkt.json + opis.txt + media).', kind: 'text' },
+    ],
+  },
+];
+
+function Input({ spec, value, onChange }: { spec: Spec; value: any; onChange: (v: unknown) => void }) {
+  if (spec.kind === 'bool') return <Toggle on={!!value} onChange={onChange} />;
+  if (spec.kind === 'select')
+    return (
+      <select className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+        {spec.options!.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        {value !== undefined && !spec.options!.some(([v]) => v === value) && <option value={value}>{value} (własny)</option>}
+      </select>
+    );
+  if (spec.kind === 'number') return <input type="number" className="input font-mono" step={spec.step ?? 1} min={spec.min} max={spec.max} value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))} />;
+  if (spec.kind === 'color')
+    return (
+      <div className="flex gap-2">
+        <input type="color" className="h-10 w-14 cursor-pointer rounded-lg border border-white/[0.08] bg-ink-900" value={value ?? '#FFD400'} onChange={(e) => onChange(e.target.value.toUpperCase())} />
+        <input className="input font-mono" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+      </div>
+    );
+  return <input className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
+}
+
+function ClaudeStatus() {
+  const { data } = useApi<{ claude: { installed: boolean; loggedIn: boolean; authMethod?: string; email?: string | null; subscription?: string | null } }>('/api/engines');
+  const c = data?.claude;
+  return (
+    <div className={`mb-4 rounded-xl p-3 text-xs ${c?.loggedIn ? 'bg-emerald-500/10 text-emerald-100' : 'bg-amber-500/10 text-amber-100'}`}>
+      <div className="font-bold">Claude Code (Twoja subskrypcja): {!c ? 'sprawdzam…' : !c.installed ? 'nie zainstalowany' : c.loggedIn ? `zalogowany${c.subscription ? ` (${c.subscription})` : ''}` : 'NIE zalogowany'}</div>
+      {c && !c.loggedIn && <div className="mt-1">Zaloguj się raz w terminalu: <code className="font-mono">claude</code>, potem <code className="font-mono">/login</code>. Role z modelem „Claude … — Twoja subskrypcja” używają tego logowania (bez FCC).</div>}
+    </div>
+  );
+}
+
+export function SettingsView() {
+  const { config, save, reload } = useConfig();
+  const env = useApi<{ exists: boolean; keys: Array<{ key: string; group: string; set: boolean; optional?: boolean }>; elevenlabsTail: string | null }>('/api/env');
+  const toast = useStore((s) => s.toast);
+  const [draft, setDraft] = useState<AnyConfig | null>(null);
+  const [fcc, setFcc] = useState<{ code: number | null; lines: string[] } | null>(null);
+  const [testing, setTesting] = useState(false);
+  useEffect(() => {
+    if (config) setDraft(config);
+  }, [config]);
+  const dirty = useMemo(() => !!draft && JSON.stringify(draft) !== JSON.stringify(config), [draft, config]);
+  useEffect(() => {
+    const k = (e: BeforeUnloadEvent) => dirty && e.preventDefault();
+    window.addEventListener('beforeunload', k);
+    return () => window.removeEventListener('beforeunload', k);
+  }, [dirty]);
+  if (!draft) return <div className="text-sm text-ink-400">Wczytuję konfigurację…</div>;
+  const groups = [...new Set(env.data?.keys.map((k) => k.group))];
+
+  return (
+    <div className="space-y-6 pb-24">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight">Ustawienia</h1>
+          <p className="mt-1 text-sm text-ink-400">Wszystko zapisuje się do config.json — tego samego pliku, którego używa <code>npm start</code>.</p>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Section title={<span className="flex items-center gap-2"><KeyRound size={16} />Klucze w .env</span>} desc="Tylko status: ustawione / brak. Wartości nigdy nie trafiają do przeglądarki.">
+          {!env.data?.exists && <div className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Brak pliku .env — skopiuj .env.example do .env.</div>}
+          <div className="space-y-3">
+            {groups.map((g) => (
+              <div key={g}>
+                <div className="label mb-1.5">{g}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {env.data!.keys.filter((k) => k.group === g).map((k) => (
+                    <span key={k.key} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-[11px] ${k.set ? 'bg-emerald-400/10 text-emerald-300' : k.optional ? 'bg-white/[0.04] text-ink-400' : 'bg-rose-500/10 text-rose-300'}`}>
+                      {k.set ? <CheckCircle2 size={11} /> : <XCircle size={11} />}{k.key}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {env.data?.elevenlabsTail && <div className="text-xs text-ink-400">ElevenLabs: klucz {env.data.elevenlabsTail}</div>}
+          </div>
+        </Section>
+        <Section title={<span className="flex items-center gap-2"><Plug size={16} />Silnik agentów (FCC)</span>} desc="Test: jeden krótki agent przez fcc-claude (lub claude). Free Claude Code musi działać w tle.">
+          <ClaudeStatus />
+          <Button variant="primary" icon={testing ? <Spinner /> : <Cpu size={15} />} disabled={testing} onClick={async () => {
+            setTesting(true);
+            try {
+              setFcc(await api.post('/api/fcc/test'));
+            } finally {
+              setTesting(false);
+            }
+          }}>Testuj połączenie</Button>
+          {fcc && (
+            <div className={`mt-4 rounded-xl p-3 text-xs ${fcc.code === 0 ? 'bg-emerald-500/10 text-emerald-100' : 'bg-rose-500/10 text-rose-100'}`}>
+              <div className="mb-1 font-bold">{fcc.code === 0 ? 'Działa ✓' : 'Nie działa ✗'}</div>
+              <pre className="whitespace-pre-wrap font-mono">{fcc.lines.slice(-8).join('\n')}</pre>
+            </div>
+          )}
+        </Section>
+      </div>
+
+      {SECTIONS.map((s) => (
+        <Section key={s.title} title={s.title} desc={s.desc}>
+          <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+            {s.fields.map((f) => (
+              <div key={f.path} className="flex items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-ink-200">{f.label}</div>
+                  <div className="mt-0.5 text-xs leading-relaxed text-ink-400">{f.desc}</div>
+                </div>
+                <div className={f.kind === 'bool' ? 'pt-1' : 'w-56 shrink-0'}>
+                  <Input spec={f} value={get(draft, f.path)} onChange={(v) => setDraft(set(draft, f.path, v))} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Section>
+      ))}
+
+      <div className="fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-white/[0.08] bg-ink-850/95 px-5 py-3 shadow-2xl backdrop-blur-xl" style={{ marginLeft: 120 }}>
+        {dirty ? <Badge color="#fbbf24">niezapisane zmiany</Badge> : <span className="text-xs text-ink-400">Wszystko zapisane</span>}
+        <Button variant="ghost" icon={<RotateCcw size={15} />} onClick={() => confirm('Przywrócić domyślną konfigurację (config.default.json)?') && api.post('/api/config/reset').then(reload).then(() => toast({ kind: 'ok', title: 'Przywrócono domyślne' }))}>Przywróć domyślne</Button>
+        <Button variant="ghost" disabled={!dirty} onClick={() => setDraft(config)}>Odrzuć zmiany</Button>
+        <Button variant="primary" icon={<Save size={15} />} disabled={!dirty} onClick={() => save(draft).then(() => toast({ kind: 'ok', title: 'Zapisano config.json' })).catch((e) => toast({ kind: 'error', title: 'Nie zapisano', body: e.message }))}>Zapisz</Button>
+      </div>
+    </div>
+  );
+}

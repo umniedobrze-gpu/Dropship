@@ -1,0 +1,20 @@
+[
+  {
+    "id": "2026-11-01T17-00-12-654Z",
+    "ts": "2026-11-01T17:00:12.654Z",
+    "note": "przywrócono wersję z 1.11.2026, 18:00:12",
+    "chars": 181
+  },
+  {
+    "id": "2026-11-01T17-00-12-625Z",
+    "ts": "2026-11-01T17:00:12.625Z",
+    "note": "test wersjonowania",
+    "chars": 193
+  },
+  {
+    "id": "2026-11-01T17-00-12-623Z",
+    "ts": "2026-11-01T17:00:12.623Z",
+    "note": "stan sprzed pierwszej edycji w panelu",
+    "chars": 181
+  }
+]

@@ -1,0 +1,11 @@
+node_modules/
+.env
+state.json
+state.json.*
+output/
+logs/
+.cache/
+out/
+*.tmp
+__pycache__/
+src/gui/web/dist/

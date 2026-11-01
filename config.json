@@ -1,0 +1,142 @@
+{
+  "language": "pl-PL",
+  "shopName": "TwójSklep.pl",
+  "videosPerProduct": 5,
+  "agents": {
+    "command": "auto",
+    "commandCandidates": [
+      "fcc-claude",
+      "claude"
+    ],
+    "model": "",
+    "models": {
+      "writer": "anthropic/openai/gpt-6-luna",
+      "validator": "anthropic/openai/gpt-6-luna",
+      "editor": "anthropic/openai/gpt-5.6-terra",
+      "captions": "anthropic/openai/gpt-5.6-terra"
+    },
+    "parallel": 5,
+    "timeoutSec": 600,
+    "useJsonSchema": false,
+    "extraArgs": []
+  },
+  "scripts": {
+    "minWords": 90,
+    "maxWords": 160,
+    "maxRewrites": 2,
+    "angles": [
+      {
+        "id": "problem-solution",
+        "name": "Problem → rozwiązanie",
+        "hook": "Zacznij od konkretnej, codziennej frustracji, którą produkt realnie usuwa."
+      },
+      {
+        "id": "personal-story",
+        "name": "Historia osobista",
+        "hook": "Zacznij od krótkiej sytuacji z życia narratora, w której produkt robi różnicę (bez zmyślonych wyników i liczb)."
+      },
+      {
+        "id": "surprise-fact",
+        "name": "Zaskoczenie / ciekawostka",
+        "hook": "Zacznij od zaskakującej rzeczy, którą produkt faktycznie potrafi i którą widać na nagraniu."
+      },
+      {
+        "id": "old-vs-new",
+        "name": "Porównanie ze starym sposobem",
+        "hook": "Zacznij od tego, jak ludzie robią to dziś po staremu, i przeciwstaw to produktowi."
+      },
+      {
+        "id": "didnt-know",
+        "name": "Reakcja „nie wiedziałem, że to istnieje”",
+        "hook": "Zacznij od szczerej reakcji odkrycia produktu, jak polecenie od kumpla."
+      }
+    ]
+  },
+  "tts": {
+    "providers": [
+      "elevenlabs-web",
+      "edge-tts",
+      "local-xtts"
+    ],
+    "voice": {
+      "edge-tts": {
+        "voice": "pl-PL-MarekNeural",
+        "rate": "+8%",
+        "pitch": "+0Hz"
+      },
+      "local-xtts": {
+        "speakerWav": "assets/voice/reference_pl.wav",
+        "language": "pl",
+        "device": "cuda"
+      },
+      "elevenlabs-api": {
+        "voiceId": "",
+        "modelId": "eleven_multilingual_v2",
+        "stability": 0.5,
+        "similarity": 0.75
+      }
+    },
+    "maxRetries": 2,
+    "retryBaseMs": 1500,
+    "alignment": {
+      "whisperModel": "small",
+      "device": "cuda"
+    },
+    "python": "python"
+  },
+  "video": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "tailMs": 500,
+    "musicVolume": 0.08,
+    "musicDir": "assets/music",
+    "accentColor": "#FFD400",
+    "renderParallel": 2,
+    "maxRerenders": 2,
+    "durationToleranceMs": 150,
+    "captionStyle": "auto"
+  },
+  "publish": {
+    "autoAfterRender": true,
+    "platforms": {
+      "tiktok": {
+        "enabled": true,
+        "auto": true,
+        "mode": "direct",
+        "privacyLevel": "SELF_ONLY"
+      },
+      "facebook": {
+        "enabled": true,
+        "auto": true
+      },
+      "youtube": {
+        "enabled": true,
+        "auto": true,
+        "privacyStatus": "public",
+        "categoryId": "22"
+      },
+      "instagram": {
+        "enabled": true,
+        "auto": true,
+        "shareToFeed": true
+      }
+    },
+    "spacing": {
+      "minHours": 2,
+      "maxHours": 3,
+      "firstPostDelayMinutes": 0
+    },
+    "maxRetries": 3,
+    "retryBaseMs": 5000,
+    "waitForSchedule": true
+  },
+  "paths": {
+    "output": "",
+    "products": ""
+  },
+  "gui": {
+    "sounds": true,
+    "notifications": true
+  }
+}

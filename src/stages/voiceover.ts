@@ -1,0 +1,47 @@
+import fs from 'node:fs';
+import { paths } from '../core/paths.js';
+import { state } from '../core/state.js';
+import { logger } from '../core/logger.js';
+import { emit } from '../core/events.js';
+import { errInfo } from '../core/errors.js';
+import type { Product } from '../core/product.js';
+import { synthesize } from '../tts/index.js';
+import { readScript } from './scripts.js';
+
+const log = logger('etap2:voiceover');
+
+export const voicePath = (p: string, n: number) => paths.out(p, 'audio', `voice_${n}.mp3`);
+export const voiceMetaPath = (p: string, n: number) => paths.out(p, 'audio', `voice_${n}.json`);
+
+/** Sequential on purpose: free TTS endpoints and a single GPU do not like parallel load. */
+export async function runVoiceStage(product: Product, nums: number[]): Promise<number[]> {
+  for (const n of nums) {
+    const v = state.video(product.id, n);
+    const mp3 = voicePath(product.id, n);
+    const json = voiceMetaPath(product.id, n);
+    if (v.voice.status === 'done' && fs.existsSync(mp3) && fs.existsSync(json)) continue;
+
+    // Half-finished output from a crash: keep it aside instead of overwriting.
+    for (const f of [mp3, json])
+      if (fs.existsSync(f)) {
+        const aside = f.replace(/(\.\w+)$/, `.incomplete-${Date.now()}$1`);
+        fs.renameSync(f, aside);
+        log.warn(`Odkładam niedokończony plik: ${aside}`);
+      }
+
+    try {
+      await state.step(product.id, n, 'voice', { status: 'running', attempts: v.voice.attempts + 1 });
+      const script = readScript(product.id, n);
+      emit('voice.start', { product: product.id, video: n });
+      const r = await synthesize(script.tekst, { outPath: mp3 });
+      emit('voice.done', { product: product.id, video: n, provider: r.meta.provider, durationMs: r.meta.durationMs, timestampSource: r.meta.timestampSource });
+      await state.step(product.id, n, 'voice', { status: 'done', path: mp3, provider: r.meta.provider, durationMs: r.meta.durationMs, error: undefined });
+    } catch (e) {
+      const info = errInfo(e);
+      emit('voice.error', { product: product.id, video: n, error: info.message });
+      log.error(`Voiceover ${n}: ${info.code} ${info.message}`);
+      await state.step(product.id, n, 'voice', { status: 'failed', error: info });
+    }
+  }
+  return nums.filter((n) => state.video(product.id, n).voice.status === 'done');
+}

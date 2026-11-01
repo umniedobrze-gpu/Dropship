@@ -1,0 +1,77 @@
+import 'dotenv/config';
+import fs from 'node:fs';
+import { paths } from './paths.js';
+import { ErrorCode, PipelineError } from './errors.js';
+
+export interface Angle { id: string; name: string; hook: string }
+export type PlatformId = 'tiktok' | 'facebook' | 'youtube' | 'instagram';
+
+export interface Config {
+  language: string;
+  shopName: string;
+  videosPerProduct: number;
+  agents: {
+    command: string;
+    commandCandidates: string[];
+    model: string;
+    models?: Partial<Record<'writer' | 'validator' | 'editor' | 'captions', string>>;
+    parallel: number;
+    timeoutSec: number;
+    useJsonSchema: boolean;
+    extraArgs: string[];
+  };
+  scripts: { minWords: number; maxWords: number; maxRewrites: number; angles: Angle[] };
+  paths?: { output?: string; products?: string };
+  gui?: { sounds?: boolean; notifications?: boolean };
+  tts: {
+    providers: string[];
+    voice: Record<string, Record<string, unknown>>;
+    maxRetries: number;
+    retryBaseMs: number;
+    alignment: { whisperModel: string; device: string };
+    python: string;
+  };
+  video: {
+    width: number; height: number; fps: number; tailMs: number; musicVolume: number; musicDir: string;
+    accentColor: string; renderParallel: number; maxRerenders: number; durationToleranceMs: number; captionStyle?: string;
+  };
+  publish: {
+    /** false: stop after render, keep the file, nothing gets queued (GUI "Publikuj filmy po renderze"). */
+    autoAfterRender?: boolean;
+    platforms: {
+      tiktok: { enabled: boolean; auto?: boolean; mode: 'direct' | 'inbox'; privacyLevel: string };
+      facebook: { enabled: boolean; auto?: boolean };
+      youtube: { enabled: boolean; auto?: boolean; privacyStatus: string; categoryId: string };
+      instagram: { enabled: boolean; auto?: boolean; shareToFeed: boolean };
+    };
+    spacing: { minHours: number; maxHours: number; firstPostDelayMinutes: number };
+    maxRetries: number;
+    retryBaseMs: number;
+    waitForSchedule: boolean;
+  };
+}
+
+let cached: Config | null = null;
+
+/** Drop the cached config (GUI saves config.json while the server runs). */
+export function reloadConfig() {
+  cached = null;
+}
+
+export function loadConfig(): Config {
+  if (cached) return cached;
+  if (!fs.existsSync(paths.config)) throw new PipelineError(ErrorCode.CONFIG, 'Brak config.json', false);
+  let cfg: Config;
+  try {
+    cfg = JSON.parse(fs.readFileSync(paths.config, 'utf8').replace(/^﻿/, ''));
+  } catch (e) {
+    throw new PipelineError(ErrorCode.CONFIG, `config.json nie jest poprawnym JSON-em: ${(e as Error).message}`, false);
+  }
+  const problems: string[] = [];
+  if (!cfg.scripts?.angles?.length) problems.push('scripts.angles jest puste');
+  if (!Array.isArray(cfg.tts?.providers) || !cfg.tts.providers.length) problems.push('tts.providers musi być niepustą listą');
+  if (cfg.publish?.spacing && cfg.publish.spacing.minHours > cfg.publish.spacing.maxHours) problems.push('publish.spacing.minHours > maxHours');
+  if (problems.length) throw new PipelineError(ErrorCode.CONFIG, `Błędy w config.json: ${problems.join('; ')}`, false);
+  cached = cfg;
+  return cfg;
+}

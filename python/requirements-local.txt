@@ -1,0 +1,5 @@
+# Optional local TTS + alignment (RTX 4060 8 GB is enough for XTTS-v2 + faster-whisper small).
+# Install CUDA PyTorch first, e.g.:
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
+coqui-tts>=0.24
+faster-whisper>=1.0

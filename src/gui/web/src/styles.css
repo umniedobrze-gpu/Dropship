@@ -1,0 +1,88 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+  --color-ink-950: #07080d;
+  --color-ink-900: #0c0e16;
+  --color-ink-850: #10131d;
+  --color-ink-800: #151927;
+  --color-ink-700: #1e2335;
+  --color-ink-600: #2a3048;
+  --color-ink-500: #3b4262;
+  --color-ink-400: #6b7396;
+  --color-ink-300: #9aa2c3;
+  --color-ink-200: #c9cee4;
+  --color-ink-100: #e9ecf8;
+  --color-brand: #7c5cff;
+  --color-writer: #a78bfa;
+  --color-validator: #fbbf24;
+  --color-editor: #22d3ee;
+  --color-captions: #f472b6;
+  --color-voice: #34d399;
+  --color-render: #60a5fa;
+  --color-publish: #fb923c;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  @apply bg-ink-950 text-ink-100 font-sans antialiased;
+  background-image:
+    radial-gradient(1200px 600px at 10% -10%, rgba(124, 92, 255, 0.12), transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, rgba(34, 211, 238, 0.07), transparent 60%);
+  background-attachment: fixed;
+}
+::selection {
+  background: rgba(124, 92, 255, 0.4);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2a3048 transparent;
+}
+@utility glass {
+  @apply bg-ink-850/80 backdrop-blur-xl border border-white/[0.06];
+}
+@utility card {
+  @apply glass rounded-2xl;
+}
+@utility label {
+  @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-400;
+}
+@utility input {
+  @apply w-full rounded-xl bg-ink-900 border border-white/[0.08] px-3.5 py-2.5 text-sm text-ink-100 placeholder:text-ink-500 outline-none transition focus:border-brand/70 focus:ring-4 focus:ring-brand/15;
+}
+.shimmer {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+.caret::after {
+  content: '▍';
+  margin-left: 2px;
+  animation: blink 1s steps(1) infinite;
+  color: var(--color-brand);
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+.cm-editor {
+  @apply rounded-xl;
+  font-size: 13px;
+}
+.cm-editor.cm-focused {
+  outline: none !important;
+}
