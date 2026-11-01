@@ -37,6 +37,21 @@ npm run assets:sample
 `assets:sample` generuje placeholdery do przykładowego produktu i podkład muzyczny bez praw autorskich (syntetyczny, wygenerowany kodem).
 Remotion przy pierwszym renderze sam pobierze Chrome Headless Shell (~120 MB). ffmpeg i ffprobe są w paczce Remotion, nie trzeba ich instalować.
 
+### Agenci skryptów: 5 autorów + redaktor viralowy
+
+Etap 1 to 5 agentów piszących skrypty równolegle (każdy inny kąt narracji) i 6. agent — **redaktor viralowy** —
+który na koniec dostaje wszystkie skrypty naraz, ocenia je 1–10 i przepisuje te poniżej progu (`scripts.viral.minScore`).
+Każdy skrypt (także przepisany) przechodzi automatyczną walidację: zmyślone fakty, błędy językowe, instrukcje wizualne.
+
+Każdy autor może pisać innym modelem: `agents.writers` (film n → `writers[(n-1) % 5]`), redaktor: `agents.models.viral`.
+Silniki, wszystkie na Twoich kontach (bez kluczy API):
+
+| Wartość modelu | Silnik | Logowanie |
+|---|---|---|
+| `anthropic/openai/gpt-…` | ChatGPT przez FCC | konto ChatGPT (OAuth w Admin UI FCC) |
+| `gemini:<model>` np. `gemini:gemini-3.1-pro` | Gemini CLI (`npm install -g @google/gemini-cli`) | `gemini` → „Sign in with Google” |
+| `claude:opus` / `claude:sonnet` | Claude Code bez FCC | `claude` → `/login` (subskrypcja Claude) |
+
 ### Silnik agentów: Free Claude Code (FCC)
 
 Agenci (skrypty, walidator, montaż, opisy) to procesy Claude Code w trybie headless. Rdzeń korzysta z

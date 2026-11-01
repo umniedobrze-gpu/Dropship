@@ -30,9 +30,10 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
   {
     title: 'Agenci i modele', desc: 'Silnik agentów (FCC / Claude Code) i model dla każdej roli. FCC kieruje poziomy opus/sonnet/haiku do providerów ustawionych w swoim Admin UI.', fields: [
       { path: 'agents.command', label: 'Komenda agenta', desc: '„auto” próbuje kolejno fcc-claude, potem claude.', kind: 'text' },
-      { path: 'agents.models.writer', label: 'Model: autor skryptów', desc: 'Najważniejsza rola — tu daj najmocniejszy model w polskim.', kind: 'select', options: TIER },
-      { path: 'agents.models.validator', label: 'Model: walidator', desc: 'Sprawdza skrypty; może być szybszy i tańszy.', kind: 'select', options: TIER },
-      { path: 'agents.models.viral', label: 'Model: redaktor viralowy', desc: 'Ocenia wszystkie skrypty produktu i przepisuje słabe — daj mocny model.', kind: 'select', options: TIER },
+      ...[1, 2, 3, 4, 5].map((n): Spec => ({ path: `agents.writers.${n - 1}`, label: `Agent ${n}: autor skryptu (film ${n}, ${n + 5}…)`, desc: n === 1 ? 'Każdy z 5 autorów może pisać innym modelem — np. ChatGPT i Gemini na zmianę, żeby skrypty się różniły.' : 'Model tego autora.', kind: 'select', options: TIER })),
+      { path: 'agents.models.viral', label: 'Agent 6: redaktor viralowy', desc: 'Na koniec analizuje wszystkie 5 skryptów, ocenia je i przepisuje słabe — daj tu najmocniejszy model.', kind: 'select', options: TIER },
+      { path: 'agents.models.validator', label: 'Model: walidator', desc: 'Automatyczna kontrola każdego skryptu (zmyślone fakty, błędy językowe, instrukcje wizualne). Może być szybki model.', kind: 'select', options: TIER },
+      { path: 'agents.models.writer', label: 'Model: autor (zapasowy)', desc: 'Używany, gdy lista autorów powyżej jest pusta.', kind: 'select', options: TIER },
       { path: 'agents.models.editor', label: 'Model: montażysta', desc: 'Projektuje timeline montażu każdego filmu.', kind: 'select', options: TIER },
       { path: 'agents.models.captions', label: 'Model: opisy i hashtagi', desc: 'Opisy pod każdą platformę.', kind: 'select', options: TIER },
       { path: 'agents.parallel', label: 'Agenci równolegle', desc: 'Ilu agentów pracuje naraz (limity darmowych providerów mogą wymagać mniej).', kind: 'number', min: 1, max: 10 },
@@ -114,13 +115,21 @@ function Input({ spec, value, onChange }: { spec: Spec; value: any; onChange: (v
 }
 
 function ClaudeStatus() {
-  const { data } = useApi<{ claude: { installed: boolean; loggedIn: boolean; authMethod?: string; email?: string | null; subscription?: string | null } }>('/api/engines');
+  const { data } = useApi<{ claude: { installed: boolean; loggedIn: boolean; authMethod?: string; email?: string | null; subscription?: string | null }; gemini?: { installed: boolean; loggedIn: boolean } }>('/api/engines');
   const c = data?.claude;
+  const g = data?.gemini;
   return (
+    <>
+    <div className={`mb-2 rounded-xl p-3 text-xs ${g?.loggedIn ? 'bg-emerald-500/10 text-emerald-100' : 'bg-amber-500/10 text-amber-100'}`}>
+      <div className="font-bold">Gemini CLI (Twoje konto Google): {!g ? 'sprawdzam…' : !g.installed ? 'nie zainstalowany' : g.loggedIn ? 'zalogowany' : 'NIE zalogowany'}</div>
+      {g && !g.installed && <div className="mt-1">Zainstaluj: <code className="font-mono">npm install -g @google/gemini-cli</code>, potem uruchom <code className="font-mono">gemini</code> i wybierz „Sign in with Google”.</div>}
+      {g?.installed && !g.loggedIn && <div className="mt-1">Uruchom w terminalu <code className="font-mono">gemini</code> i wybierz „Sign in with Google”. Role z modelem „Gemini … — Twoje konto Google” używają tego logowania.</div>}
+    </div>
     <div className={`mb-4 rounded-xl p-3 text-xs ${c?.loggedIn ? 'bg-emerald-500/10 text-emerald-100' : 'bg-amber-500/10 text-amber-100'}`}>
       <div className="font-bold">Claude Code (Twoja subskrypcja): {!c ? 'sprawdzam…' : !c.installed ? 'nie zainstalowany' : c.loggedIn ? `zalogowany${c.subscription ? ` (${c.subscription})` : ''}` : 'NIE zalogowany'}</div>
-      {c && !c.loggedIn && <div className="mt-1">Zaloguj się raz w terminalu: <code className="font-mono">claude</code>, potem <code className="font-mono">/login</code>. Role z modelem „Claude … — Twoja subskrypcja” używają tego logowania (bez FCC).</div>}
+      {c && !c.loggedIn && <div className="mt-1">Potrzebne tylko, jeśli któraś rola ma model „Claude … — Twoja subskrypcja”. Logowanie: <code className="font-mono">claude</code>, potem <code className="font-mono">/login</code>.</div>}
     </div>
+    </>
   );
 }
 

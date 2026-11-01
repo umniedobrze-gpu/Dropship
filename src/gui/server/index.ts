@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import os from 'node:os';
 import dotenv from 'dotenv';
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
@@ -19,6 +20,7 @@ import { promptRoutes, ROLE_FILES } from './prompts.js';
 import { productRoutes, mediaDirOf } from './products.js';
 import { sendFile } from './files.js';
 import { insideAllowed, mask, openInExplorer } from './util.js';
+import { resolveGemini } from '../../agents/runner.js';
 
 const PORT = Number(process.env.GUI_PORT || 4000);
 const HOST = '127.0.0.1';
@@ -286,12 +288,13 @@ app.get('/api/engines', async () => {
   const env = { ...process.env };
   for (const k of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY']) delete env[k];
   const r = spawnSync('claude', ['auth', 'status'], { encoding: 'utf8', env, shell: process.platform === 'win32', timeout: 20000 });
-  if (r.error || r.status === null) return { claude: { installed: false, loggedIn: false } };
+  const gemini = { installed: !!resolveGemini(), loggedIn: fs.existsSync(path.join(os.homedir(), '.gemini', 'oauth_creds.json')) };
+  if (r.error || r.status === null) return { claude: { installed: false, loggedIn: false }, gemini };
   try {
     const j = JSON.parse(r.stdout);
-    return { claude: { installed: true, loggedIn: !!j.loggedIn, authMethod: j.authMethod, email: j.email ?? null, subscription: j.subscriptionType ?? null } };
+    return { claude: { installed: true, loggedIn: !!j.loggedIn, authMethod: j.authMethod, email: j.email ?? null, subscription: j.subscriptionType ?? null }, gemini };
   } catch {
-    return { claude: { installed: true, loggedIn: /logged in/i.test(r.stdout) && !/not logged/i.test(r.stdout) } };
+    return { claude: { installed: true, loggedIn: /logged in/i.test(r.stdout) && !/not logged/i.test(r.stdout) }, gemini };
   }
 });
 

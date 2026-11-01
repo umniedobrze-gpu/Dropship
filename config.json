@@ -10,12 +10,19 @@
     ],
     "model": "",
     "models": {
-      "writer": "claude:opus",
-      "validator": "claude:sonnet",
-      "viral": "claude:opus",
+      "writer": "anthropic/openai/gpt-6-luna",
+      "validator": "gemini:gemini-3.5-flash",
+      "viral": "anthropic/openai/gpt-6-luna",
       "editor": "anthropic/openai/gpt-5.6-terra",
       "captions": "anthropic/openai/gpt-5.6-terra"
     },
+    "writers": [
+      "anthropic/openai/gpt-6-luna",
+      "gemini:gemini-3.1-pro",
+      "anthropic/openai/gpt-6-luna",
+      "gemini:gemini-3.1-pro",
+      "anthropic/openai/gpt-6-luna"
+    ],
     "parallel": 5,
     "timeoutSec": 600,
     "useJsonSchema": false,

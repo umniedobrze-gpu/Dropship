@@ -16,6 +16,7 @@
       "editor": "sonnet",
       "captions": "sonnet"
     },
+    "writers": [],
     "parallel": 5,
     "timeoutSec": 600,
     "useJsonSchema": false,

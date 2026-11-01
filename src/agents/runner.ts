@@ -48,18 +48,44 @@ export function agentCommand(): string {
  * through the default command (fcc-claude) with --model <spec>.
  */
 const DIRECT_PREFIX = 'claude:';
+const GEMINI_PREFIX = 'gemini:';
 let directClaude: string | null = null;
+let geminiCmd: { cmd: string; pre: string[] } | null = null;
 
-export function resolveEngine(spec: string | undefined): { cmd: string; model?: string; direct: boolean; env: NodeJS.ProcessEnv } {
+export type EngineKind = 'fcc' | 'claude' | 'gemini';
+export interface Engine { kind: EngineKind; cmd: string; pre: string[]; model?: string; direct: boolean; env: NodeJS.ProcessEnv }
+
+/**
+ * Gemini CLI (`gemini`, npm @google/gemini-cli) signed in with a Google account.
+ * On Windows npm installs a .cmd shim that cannot be spawned without a shell (and a shell
+ * mangles long Polish prompts), so we run its JS entry with the current Node instead.
+ */
+export function resolveGemini(): { cmd: string; pre: string[] } | null {
+  if (geminiCmd) return geminiCmd;
+  const found = onPath('gemini');
+  if (!found) return null;
+  const entry = path.join(path.dirname(found), 'node_modules', '@google', 'gemini-cli', 'bundle', 'gemini.js');
+  if (process.platform === 'win32' || /\.(cmd|ps1)$/i.test(found)) {
+    if (fs.existsSync(entry)) return (geminiCmd = { cmd: process.execPath, pre: [entry] });
+  }
+  return (geminiCmd = { cmd: found, pre: [] });
+}
+
+export function resolveEngine(spec: string | undefined): Engine {
+  if (spec?.startsWith(GEMINI_PREFIX)) {
+    const g = resolveGemini();
+    if (!g) throw new PipelineError(ErrorCode.AGENT_SPAWN, 'Nie znaleziono komendy „gemini” (Gemini CLI). Zainstaluj: npm install -g @google/gemini-cli, potem uruchom „gemini” i wybierz logowanie kontem Google.', false);
+    return { kind: 'gemini', cmd: g.cmd, pre: g.pre, model: spec.slice(GEMINI_PREFIX.length) || undefined, direct: true, env: process.env };
+  }
   if (spec?.startsWith(DIRECT_PREFIX)) {
     directClaude ??= onPath('claude');
     if (!directClaude) throw new PipelineError(ErrorCode.AGENT_SPAWN, 'Nie znaleziono komendy „claude” (Claude Code). Zainstaluj ją i zaloguj się kontem Claude: claude → /login.', false);
     // Make sure no proxy settings leak in: this must talk to Anthropic with the user's own login.
     const env = { ...process.env };
     for (const k of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY']) delete env[k];
-    return { cmd: directClaude, model: spec.slice(DIRECT_PREFIX.length) || undefined, direct: true, env };
+    return { kind: 'claude', cmd: directClaude, pre: [], model: spec.slice(DIRECT_PREFIX.length) || undefined, direct: true, env };
   }
-  return { cmd: agentCommand(), model: spec || undefined, direct: false, env: process.env };
+  return { kind: 'fcc', cmd: agentCommand(), pre: [], model: spec || undefined, direct: false, env: process.env };
 }
 
 export type AgentRole = 'writer' | 'validator' | 'viral' | 'editor' | 'captions';
@@ -68,6 +94,8 @@ export interface AgentRequest {
   name: string;
   /** Picks the model from config.agents.models[role] (FCC routes opus/sonnet/haiku tiers to providers). */
   role?: AgentRole;
+  /** Overrides the role's model (e.g. a different engine for each of the 5 writers). */
+  model?: string;
   /** Where the agent belongs; used by the GUI to place the tile. */
   meta?: { product: string; video: number; attempt?: number };
   systemPrompt: string;
@@ -121,7 +149,7 @@ interface ResultEnvelope {
  */
 export async function runAgent<T>(req: AgentRequest): Promise<AgentResult<T>> {
   const cfg = loadConfig().agents;
-  const engine = resolveEngine((req.role && cfg.models?.[req.role]) || cfg.model);
+  const engine = resolveEngine(req.model || (req.role && cfg.models?.[req.role]) || cfg.model);
   const cmd = engine.cmd;
   const workDir = path.join(paths.cache, 'agents');
   fs.mkdirSync(workDir, { recursive: true });
@@ -130,13 +158,23 @@ export async function runAgent<T>(req: AgentRequest): Promise<AgentResult<T>> {
   const note = req.role ? runNotes[req.role]?.trim() : '';
   const prompt = note ? `${req.prompt}\n\nDOPISEK NA TEN PRZEBIEG (ważny tylko teraz):\n${note}\n` : req.prompt;
 
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence', '--system-prompt-file', sysFile, '--tools', (req.tools ?? []).join(',')];
-  if (req.tools?.length) args.push('--allowedTools', req.tools.join(','));
-  for (const d of req.addDirs ?? []) args.push('--add-dir', d);
   const model = engine.model;
-  if (model) args.push('--model', model);
-  if (cfg.useJsonSchema && req.schema) args.push('--json-schema', JSON.stringify(req.schema));
-  args.push(...cfg.extraArgs);
+  let args: string[];
+  let spawnEnv = engine.env;
+  if (engine.kind === 'gemini') {
+    // Prompt goes through stdin; -p switches to headless mode and is appended after it.
+    // GEMINI_SYSTEM_MD replaces Gemini CLI's own (coding-agent) system prompt with ours.
+    args = [...engine.pre, '-p', 'Wykonaj zadanie opisane powyżej. Odpowiedz dokładnie w wymaganym formacie.', '--output-format', 'stream-json', '--skip-trust'];
+    if (model) args.push('--model', model);
+    spawnEnv = { ...engine.env, GEMINI_SYSTEM_MD: sysFile };
+  } else {
+    args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence', '--system-prompt-file', sysFile, '--tools', (req.tools ?? []).join(',')];
+    if (req.tools?.length) args.push('--allowedTools', req.tools.join(','));
+    for (const d of req.addDirs ?? []) args.push('--add-dir', d);
+    if (model) args.push('--model', model);
+    if (cfg.useJsonSchema && req.schema) args.push('--json-schema', JSON.stringify(req.schema));
+    args.push(...cfg.extraArgs);
+  }
 
   const id = req.meta ? `${req.meta.product}#${req.meta.video}:${req.role ?? 'agent'}:${req.meta.attempt ?? 0}` : req.name;
   const base = { id, role: req.role ?? 'agent', product: req.meta?.product, video: req.meta?.video, attempt: req.meta?.attempt ?? 0 };
@@ -152,12 +190,36 @@ export async function runAgent<T>(req: AgentRequest): Promise<AgentResult<T>> {
   };
 
   const started = Date.now();
-  record('agent.start', { tier: `${engine.direct ? 'Claude (subskrypcja)' : 'FCC'} · ${model || 'domyślny'}`, systemPrompt: req.systemPrompt, prompt });
+  const engineLabel = { fcc: 'FCC', claude: 'Claude (subskrypcja)', gemini: 'Gemini (konto Google)' }[engine.kind];
+  record('agent.start', { tier: `${engineLabel} · ${model || 'domyślny'}`, systemPrompt: req.systemPrompt, prompt });
   let envelope: ResultEnvelope | null = null;
   let actualModel: string | undefined;
   let sawThinking = false;
   let streamedText = false;
   const textBlocks: string[] = [];
+
+  const gemErrors: string[] = [];
+  const handleGemini = (m: any) => {
+    if (m.type === 'init') {
+      actualModel = m.model;
+      record('agent.init', { model: m.model });
+    } else if (m.type === 'message' && m.role === 'assistant' && typeof m.content === 'string') {
+      textBlocks.push(m.content);
+      record('agent.delta', { text: m.content });
+    } else if (m.type === 'tool_use') record('agent.toolInput', { name: m.tool_name, input: m.parameters });
+    else if (m.type === 'tool_result') record('agent.toolResult', { content: String(m.output ?? m.error?.message ?? '').slice(0, 2000), isError: m.status === 'error' });
+    else if (m.type === 'error') gemErrors.push(String(m.message));
+    else if (m.type === 'result') {
+      const err = m.status === 'error';
+      envelope = {
+        is_error: err,
+        subtype: err ? m.error?.type : 'success',
+        result: err ? [m.error?.message, ...gemErrors].filter(Boolean).join(' | ') : textBlocks.join(''),
+        usage: { input_tokens: m.stats?.input_tokens, output_tokens: m.stats?.output_tokens },
+      };
+      if (m.stats?.output_tokens) record('agent.usage', { outputTokens: m.stats.output_tokens, inputTokens: m.stats.input_tokens });
+    }
+  };
 
   const handle = (line: string) => {
     let m: any;
@@ -166,6 +228,7 @@ export async function runAgent<T>(req: AgentRequest): Promise<AgentResult<T>> {
     } catch {
       return;
     }
+    if (engine.kind === 'gemini') return handleGemini(m);
     if (m.type === 'system' && m.subtype === 'init') record('agent.init', { model: m.model });
     else if (m.type === 'stream_event') {
       const ev = m.event;
@@ -201,7 +264,7 @@ export async function runAgent<T>(req: AgentRequest): Promise<AgentResult<T>> {
 
   try {
     await new Promise<void>((resolve, reject) => {
-      const child = spawn(cmd, args, { cwd: workDir, env: engine.env, windowsHide: true });
+      const child = spawn(cmd, args, { cwd: workDir, env: spawnEnv, windowsHide: true });
       let buf = '';
       let err = '';
       const timer = setTimeout(() => {
@@ -225,13 +288,17 @@ export async function runAgent<T>(req: AgentRequest): Promise<AgentResult<T>> {
       child.on('close', (code) => {
         clearTimeout(timer);
         if (buf.trim()) handle(buf.trim());
-        if (!envelope) reject(new PipelineError(ErrorCode.AGENT_OUTPUT, `${req.name}: brak wyniku (kod ${code}): ${err.slice(-500)}`));
+        if (!envelope && engine.kind === 'gemini' && /auth method|GEMINI_API_KEY|sign in|login|credentials/i.test(err))
+          reject(new PipelineError(ErrorCode.AGENT_SPAWN, `${req.name}: Gemini CLI nie jest zalogowany kontem Google. Uruchom w terminalu: gemini, wybierz „Sign in with Google” i dokończ logowanie w przeglądarce.`, false));
+        else if (!envelope) reject(new PipelineError(ErrorCode.AGENT_OUTPUT, `${req.name}: brak wyniku (kod ${code}): ${err.slice(-500)}`));
         else resolve();
       });
       child.stdin.end(prompt, 'utf8');
     });
 
     const env = envelope as unknown as ResultEnvelope;
+    if (engine.kind === 'gemini' && env.is_error && /auth|login|credential|api key|GOOGLE_CLOUD_PROJECT|consent/i.test(String(env.result)))
+      throw new PipelineError(ErrorCode.AGENT_SPAWN, `${req.name}: Gemini CLI nie jest zalogowany kontem Google (${String(env.result).slice(0, 160)}). Uruchom w terminalu: gemini, wybierz „Sign in with Google”.`, false);
     if (env.is_error && /not logged in|\/login|invalid api key|authentication/i.test(String(env.result)))
       throw new PipelineError(
         ErrorCode.AGENT_SPAWN,

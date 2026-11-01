@@ -39,6 +39,12 @@ export const angleFor = (n: number): Angle => {
   return angles[(n - 1) % angles.length];
 };
 
+/** Each of the writer agents can run on a different engine/model (e.g. ChatGPT and Gemini alternately). */
+export function writerModel(n: number): string | undefined {
+  const w = (loadConfig().agents.writers ?? []).filter((x) => typeof x === 'string');
+  return w.length ? w[(n - 1) % w.length] || undefined : undefined;
+}
+
 export const scriptPath = (p: string, n: number) => paths.out(p, 'scripts', `script_${n}.json`);
 
 export const countWords = (t: string) => t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
@@ -103,6 +109,7 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
     await state.step(product.id, n, 'script', { status: 'running', attempts: attempt + 1 });
     const r = await runAgent<WriterOut>({
       role: 'writer',
+      model: writerModel(n),
       meta: { product: product.id, video: n, attempt },
       name: `writer-${product.id}-${n}-a${attempt}`,
       systemPrompt: system,

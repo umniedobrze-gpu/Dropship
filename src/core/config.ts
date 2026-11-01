@@ -15,6 +15,8 @@ export interface Config {
     commandCandidates: string[];
     model: string;
     models?: Partial<Record<'writer' | 'validator' | 'viral' | 'editor' | 'captions', string>>;
+    /** Model of each of the writer agents: film n uses writers[(n-1) % length]; empty = models.writer. */
+    writers?: string[];
     parallel: number;
     timeoutSec: number;
     useJsonSchema: boolean;
