@@ -343,7 +343,7 @@ export function PipelineView() {
         </div>
       )}
 
-      <AnimatePresence>{st.summary && !st.running && <Summary />}</AnimatePresence>
+      <AnimatePresence>{st.summary && !st.running && <Summary key="summary" s={st.summary} />}</AnimatePresence>
 
       <Modal open={confirmLive} onClose={() => setConfirmLive(false)} title="Start w trybie LIVE">
         <p className="text-sm text-ink-300">
@@ -404,8 +404,9 @@ function PublishTile({ t, delay }: { t: VideoTile; delay: number }) {
   );
 }
 
-function Summary() {
-  const s = useStore((x) => x.summary)!;
+// The summary comes in as a prop: during the exit animation (a new run has just cleared it in the
+// store) AnimatePresence re-renders this with its last props, so it must not read the store.
+function Summary({ s }: { s: { rows: Array<Record<string, unknown>>; failures: string[] } }) {
   const cols = s.rows[0] ? Object.keys(s.rows[0]) : [];
   return (
     <motion.div initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} className="card p-6">
