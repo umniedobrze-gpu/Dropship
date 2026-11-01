@@ -46,6 +46,7 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
       { path: 'scripts.minWords', label: 'Minimum słów', desc: 'Ok. 90 słów ≈ 35 s czytania.', kind: 'number', min: 40, max: 400 },
       { path: 'scripts.maxWords', label: 'Maksimum słów', desc: 'Ok. 160 słów ≈ 60 s.', kind: 'number', min: 60, max: 500 },
       { path: 'scripts.maxRewrites', label: 'Maks. poprawek', desc: 'Ile razy walidator może odesłać skrypt do przepisania.', kind: 'number', min: 0, max: 5 },
+      { path: 'scripts.strictValidation', label: 'Surowa walidacja', desc: 'Wyłączone (zalecane): po ostatniej poprawce blokują tylko twarde błędy (zmyślone liczby, angielski, opisy scen, długość); uwagi walidatora zostają zapisane, a film powstaje. Włączone: każda uwaga walidatora kasuje film.', kind: 'bool' },
       { path: 'scripts.viral.enabled', label: 'Redaktor viralowy', desc: 'Po walidacji ocenia wszystkie skrypty produktu (1–10) i przepisuje słabe. Nowa wersja przechodzi tę samą walidację, inaczej zostaje oryginał.', kind: 'bool' },
       { path: 'scripts.viral.minScore', label: 'Próg przepisania', desc: 'Skrypty z oceną poniżej tej wartości są przepisywane.', kind: 'number', min: 1, max: 10 },
     ],

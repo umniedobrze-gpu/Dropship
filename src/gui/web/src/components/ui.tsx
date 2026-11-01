@@ -117,7 +117,7 @@ export function PathActions({ path, compact }: { path: string; compact?: boolean
   return (
     <div className="flex flex-wrap items-center gap-2">
       {!compact && <code className="min-w-0 flex-1 truncate rounded-lg bg-ink-900 px-2.5 py-1.5 font-mono text-xs text-ink-300" title={path}>{path}</code>}
-      <Button size="sm" icon={<FolderOpen size={14} />} onClick={() => openPath(path).catch((e) => toast({ kind: 'error', title: 'Nie można otworzyć', body: e.message }))}>
+      <Button size="sm" icon={<FolderOpen size={14} />} onClick={() => openPath(path).then(() => toast({ kind: 'ok', title: 'Otwieram folder', body: 'Okno Eksploratora mogło otworzyć się pod przeglądarką.' })).catch((e) => toast({ kind: 'error', title: 'Nie można otworzyć', body: e.message }))}>
         Otwórz folder
       </Button>
       <Button size="sm" icon={<Copy size={14} />} onClick={() => copyText(path).then(() => toast({ kind: 'ok', title: 'Skopiowano ścieżkę' }))}>

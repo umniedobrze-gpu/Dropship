@@ -69,7 +69,7 @@ export function staticChecks(text: string, product: Product, cfg = loadConfig().
   const english = text.match(/(?<!\p{L})(two|three|four|five|six|seven|eight|nine|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|the|and|with|this|that|you|your|price|buy|now)(?!\p{L})/iu);
   if (english) issues.push(`Angielskie wtrącenie „${english[0]}” — lektor ma mówić wyłącznie po polsku.`);
   // Every number in the script must already exist in the product data.
-  const source = productBrief(product).replace(/\s/g, '');
+  const source = (productBrief(product) + (loadConfig().shopName ?? '')).replace(/\s/g, '');
   for (const num of text.match(/\d+(?:[.,]\d+)?/g) ?? []) {
     if (!source.includes(num)) issues.push(`Liczba „${num}” nie występuje w danych produktu (zmyślony fakt?).`);
   }
@@ -78,30 +78,45 @@ export function staticChecks(text: string, product: Product, cfg = loadConfig().
 
 const VALIDATOR_SCHEMA = { type: 'object', required: ['zaakceptowany'], properties: { zaakceptowany: { type: 'boolean' }, problemy: { type: 'array', items: { type: 'string' } }, sugestie: { type: 'array', items: { type: 'string' } } } };
 
-/** Static checks + LLM validator for one text; returns the list of problems (empty = accepted). */
-async function validateText(product: Product, n: number, text: string, attempt: number): Promise<string[]> {
+/** Facts that are allowed although they are not in the product data. */
+function validatorContext(): string {
+  const shop = loadConfig().shopName?.trim();
+  return `\n\nDOZWOLONE POZA DANYMI PRODUKTU (to NIE są zmyślone fakty, nie odrzucaj za nie):\n- nazwa sklepu w CTA${shop ? `: „${shop}”` : ''}\n- ogólne CTA typu „link w opisie”, „link w bio”, „sprawdź w sklepie”\n- opisowe nazywanie produktu zamiast jego nazwy handlowej (np. „lampka w kształcie księżyca”)\n`;
+}
+
+/**
+ * Static checks + LLM validator for one text. `hard` = deterministic checks (length, invented numbers,
+ * English, visual directions) that always block; `issues` = everything, incl. the LLM validator's notes.
+ */
+async function validateText(product: Product, n: number, text: string, attempt: number): Promise<{ issues: string[]; hard: string[] }> {
   const angle = angleFor(n);
-  const issues = staticChecks(text, product);
+  const hard = staticChecks(text, product);
+  const issues = [...hard];
   const v = await runAgent<ValidatorOut>({
     role: 'validator',
     meta: { product: product.id, video: n, attempt },
     name: `validator-${product.id}-${n}-a${attempt}`,
     systemPrompt: loadPrompt('script-validator.system.md'),
-    prompt: loadPrompt('script-validator.user.md', { product: productBrief(product), angleName: angle.name, text }),
+    prompt: loadPrompt('script-validator.user.md', { product: productBrief(product), angleName: angle.name, text }) + validatorContext(),
     schema: VALIDATOR_SCHEMA,
   });
   if (!v.data.zaakceptowany) issues.push(...(v.data.problemy ?? []), ...(v.data.sugestie ?? []).map((s) => `Sugestia: ${s}`));
-  return issues;
+  return { issues, hard };
 }
+
+/** After the last attempt: only the deterministic checks block (unless scripts.strictValidation). */
+const blocking = (r: { issues: string[]; hard: string[] }) => (loadConfig().scripts.strictValidation ? r.issues : r.hard);
 
 async function writeOne(product: Product, n: number): Promise<ScriptFile> {
   const cfg = loadConfig();
   const angle = angleFor(n);
   const brief = productBrief(product);
-  const system = loadPrompt('script-writer.system.md', { minWords: cfg.scripts.minWords, maxWords: cfg.scripts.maxWords });
+  const system =
+    loadPrompt('script-writer.system.md', { minWords: cfg.scripts.minWords, maxWords: cfg.scripts.maxWords }) +
+    '\n\nNAZWA PRODUKTU: jeśli nazwa handlowa jest niezręczna do odmiany (np. „Lampka księżyc 3D”), nie odmieniaj jej na siłę — opisz produkt naturalnie, np. „lampka w kształcie księżyca”.\n';
 
   let revision = '';
-  let lastIssues: string[] = [];
+  let last = { issues: [] as string[], hard: [] as string[] };
   let writer: WriterOut | null = null;
   let rewrites = 0;
 
@@ -121,9 +136,9 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
     writer.tekst = writer.tekst.trim();
 
     // The 6th, lightweight agent: naturalness, no visual directions, no invented facts.
-    const issues = await validateText(product, n, writer.tekst, attempt);
+    last = await validateText(product, n, writer.tekst, attempt);
+    const issues = last.issues;
 
-    lastIssues = issues;
     emit('script.validation', { product: product.id, video: n, attempt, accepted: !issues.length, issues, words: countWords(writer.tekst) });
     rewrites = attempt;
     if (!issues.length) {
@@ -134,8 +149,15 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
     revision = `\nPOPRZEDNIA WERSJA ZOSTAŁA ODRZUCONA. Popraw ją, zachowując kąt narracji.\nPoprzedni tekst:\n"""\n${writer.tekst}\n"""\nProblemy do naprawienia:\n${issues.map((i) => `- ${i}`).join('\n')}\n`;
   }
 
-  if (lastIssues.length)
-    throw new PipelineError(ErrorCode.SCRIPT_INVALID, `Skrypt ${n} nie przeszedł walidacji po ${cfg.scripts.maxRewrites} poprawkach: ${lastIssues.join(' | ')}`, false);
+  if (blocking(last).length) {
+    emit('script.failed', { product: product.id, video: n, issues: last.issues });
+    throw new PipelineError(ErrorCode.SCRIPT_INVALID, `Skrypt ${n} nie przeszedł walidacji po ${cfg.scripts.maxRewrites} poprawkach: ${last.issues.join(' | ')}`, false);
+  }
+  if (last.issues.length) {
+    // Only the LLM validator's notes are left: keep the film, record the notes, let the viral editor look at it.
+    log.warn(`Skrypt ${n}: przyjęty z uwagami walidatora po ${cfg.scripts.maxRewrites} poprawkach (twarde testy przeszły).`);
+    emit('script.validation', { product: product.id, video: n, attempt: cfg.scripts.maxRewrites, accepted: true, warned: true, issues: last.issues, words: countWords(writer!.tekst) });
+  }
 
   const words = countWords(writer!.tekst);
   return {
@@ -147,7 +169,7 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
     kat_narracji: angle.name,
     kat_id: angle.id,
     ocena_produktu: writer!.ocena_produktu,
-    walidacja: { poprawki: rewrites, uwagi: [] },
+    walidacja: { poprawki: rewrites, uwagi: last.issues },
   };
 }
 
@@ -254,8 +276,10 @@ export async function runViralEditor(product: Product, nums: number[]): Promise<
       let result: ScriptFile = { ...s, viral: { ...base, przepisany: false } };
 
       if (ocena < minScore && newText && newText !== s.tekst) {
-        const issues = await validateText(product, s.numer, newText, 9).catch((e) => [`Walidacja nie zadziałała: ${errInfo(e).message}`]);
-        if (!issues.length) {
+        const check = await validateText(product, s.numer, newText, 9).catch((e) => ({ issues: [`Walidacja nie zadziałała: ${errInfo(e).message}`], hard: [`Walidacja nie zadziałała: ${errInfo(e).message}`] }));
+        const issues = check.issues;
+        // A rewrite must pass the hard checks and not collect more validator notes than the original.
+        if (!blocking(check).length && issues.length <= (s.walidacja?.uwagi?.length ?? 0)) {
           const words = countWords(newText);
           const hook = o?.nowy_hook?.trim() || newText.split(/(?<=[.!?])\s+/).slice(0, 1).join(' ');
           result = {

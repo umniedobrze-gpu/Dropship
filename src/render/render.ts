@@ -46,7 +46,9 @@ export async function prepareBundle(product: Product, voiceFiles: string[]): Pro
 }
 
 export async function renderVideo(serveUrl: string, props: VideoProps, outFile: string, label: string, meta?: { product: string; video: number; attempt: number }): Promise<void> {
-  const composition = await selectComposition({ serveUrl, id: 'ProductVideo', inputProps: props });
+  // Optional: use an existing Chrome/Chromium instead of Remotion's downloaded headless shell.
+  const browserExecutable = process.env.REMOTION_BROWSER_EXECUTABLE || null;
+  const composition = await selectComposition({ serveUrl, id: 'ProductVideo', inputProps: props, browserExecutable });
   let lastPct = -1;
   await renderMedia({
     serveUrl,
@@ -58,6 +60,7 @@ export async function renderVideo(serveUrl: string, props: VideoProps, outFile: 
     overwrite: true,
     concurrency: Math.max(1, Math.floor(os.cpus().length / (2 * Math.max(1, loadConfig().video.renderParallel)))),
     chromiumOptions: { gl: 'angle' },
+    browserExecutable,
     onProgress: ({ progress }) => {
       if (meta) emit('render.progress', { ...meta, pct: Math.round(progress * 100) });
       const pct = Math.floor(progress * 10) * 10;

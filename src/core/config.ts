@@ -26,6 +26,8 @@ export interface Config {
     minWords: number; maxWords: number; maxRewrites: number; angles: Angle[];
     /** Redaktor viralowy: ocenia wszystkie skrypty produktu i przepisuje te z oceną < minScore. */
     viral?: { enabled: boolean; minScore: number };
+    /** true: any note of the LLM validator blocks a script after the last attempt (default: only hard checks block). */
+    strictValidation?: boolean;
   };
   paths?: { output?: string; products?: string };
   gui?: { sounds?: boolean; notifications?: boolean };

@@ -246,6 +246,12 @@ function applyEvent(s: Store, e: Ev, live: boolean): Store {
           if (live && !e.accepted) pendingToasts.push({ kind: 'info', title: `Skrypt ${e.video} wraca do poprawki`, body: e.issues[0] });
           break;
         }
+        case 'script.failed': {
+          const t = tile(e.product, e.video);
+          t.script = { ...t.script, status: 'błąd', issues: e.issues };
+          if (live) pendingToasts.push({ kind: 'error', title: `Skrypt ${e.video} odrzucony po wszystkich poprawkach`, body: e.issues?.[0] });
+          break;
+        }
         case 'video.status': {
           // Steps finished in an earlier run (skipped now) still show as done.
           const t = tile(e.product, e.video);

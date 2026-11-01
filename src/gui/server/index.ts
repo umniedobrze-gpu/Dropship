@@ -355,7 +355,10 @@ app.get<{ Params: { id: string; file: string } }>('/files/media/:id/:file', asyn
   const dir = mediaDirOf(req.params.id);
   return sendFile(req, reply, path.join(dir, path.basename(req.params.file)));
 });
-app.post<{ Body: { path: string } }>('/api/open', async (req, reply) => (openInExplorer(req.body.path) ? { ok: true } : reply.code(404).send({ error: 'Nie można otworzyć tej ścieżki' })));
+app.post<{ Body: { path: string } }>('/api/open', async (req, reply) => {
+  const err = openInExplorer(String(req.body?.path ?? ''));
+  return err ? reply.code(404).send({ error: err }) : { ok: true };
+});
 
 promptRoutes(app);
 productRoutes(app);
