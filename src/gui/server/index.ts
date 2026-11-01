@@ -104,7 +104,8 @@ app.post('/api/run/stop', async (_req, reply) => {
 });
 app.post<{ Body: { retryFailed?: boolean } }>('/api/run/resume', async (req, reply) => {
   const last = status().lastRunArgs ?? [];
-  const args = last.filter((a) => a !== '--retry-failed');
+  // Resume continues where the last run stopped: never repeat its --redo (that would start from scratch again).
+  const args = last.filter((a, i) => a !== '--retry-failed' && a !== '--redo' && last[i - 1] !== '--redo');
   if (req.body?.retryFailed) args.push('--retry-failed');
   const r = startRun(args);
   return r.ok ? status() : reply.code(409).send({ error: r.error });

@@ -113,6 +113,20 @@ for (const id of products) {
       continue;
     }
     for (const n of nums) state.video(id, n, angleFor(n).id);
+    // Tell the panel what is already finished from earlier runs (those steps are skipped silently).
+    for (const n of nums) {
+      const v = state.video(id, n);
+      let words: number | undefined;
+      let viral: unknown;
+      try {
+        const s = JSON.parse(fs.readFileSync(scriptPath(id, n), 'utf8'));
+        words = s.liczba_slow;
+        viral = s.viral ? { score: s.viral.ocena, rewritten: !!s.viral.przepisany, rejected: !!s.viral.odrzucona_wersja } : undefined;
+      } catch {
+        /* no script yet */
+      }
+      emit('video.status', { product: id, video: n, script: v.script.status, voice: v.voice.status, videoStep: v.video.status, words, viral, provider: v.voice.provider, durationMs: v.voice.durationMs, path: v.video.path });
+    }
     emit('stage.start', { stage: 'scripts', product: id, videos: nums });
     const scripts = await runScriptsStage(product, nums);
     await runViralEditor(product, scripts);

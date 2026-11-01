@@ -125,6 +125,7 @@ export function PipelineView() {
   const [count, setCount] = useState(5);
   const [dryRun, setDryRun] = useState(true);
   const [approve, setApprove] = useState(false);
+  const [fresh, setFresh] = useState(true);
   const [publish, setPublish] = useState<boolean | null>(null);
   const [confirmLive, setConfirmLive] = useState(false);
   const [compare, setCompare] = useState(false);
@@ -164,7 +165,7 @@ export function PipelineView() {
     if (!dryRun && publish && !force) return setConfirmLive(true);
     setConfirmLive(false);
     try {
-      await api.post('/api/run/start', { product, count, dryRun, approve, publish });
+      await api.post('/api/run/start', { product, count, dryRun, approve, publish, redo: fresh ? 'script' : undefined });
     } catch (e) {
       st.toast({ kind: 'error', title: 'Nie wystartowano', body: (e as Error).message });
     }
@@ -216,6 +217,7 @@ export function PipelineView() {
                 <button className="text-xs text-brand hover:underline" onClick={() => save({ ...config, publish: { ...config.publish, autoAfterRender: publish } }).then(() => st.toast({ kind: 'ok', title: 'Zapisano jako domyślne' }))}>zapisz jako domyślne</button>
               )}
               <Toggle on={approve} onChange={setApprove} label={<span className="flex items-center gap-1.5"><ShieldCheck size={14} />Zatwierdzanie</span>} hint="--approve: filmy czekają na Twoją decyzję w zakładce Filmy" />
+              <Toggle on={fresh} onChange={setFresh} tone="emerald" label={<span className="flex items-center gap-1.5"><PenLine size={14} />Nowe filmy od zera</span>} hint="Włączone: agenci piszą nowe skrypty, potem nowy głos i render (stare pliki trafiają do _archiwum). Wyłączone: START tylko dokańcza to, czego brakuje." />
             </div>
           </div>
           <div className="ml-auto flex items-center gap-2">
@@ -302,7 +304,7 @@ export function PipelineView() {
                   <StatusPill status={t.voice.status} />
                 </div>
                 <div className="mt-2 text-[11px] text-ink-400">
-                  {t.voice.provider ? `${t.voice.provider} · ${secs(t.voice.durationMs)}` : t.voice.error ? <span className="text-rose-300">{t.voice.error.slice(0, 90)}</span> : 'czeka na skrypt'}
+                  {t.voice.provider ? `${t.voice.provider} · ${secs(t.voice.durationMs)}` : t.voice.error ? <span className="text-rose-300">{t.voice.error.slice(0, 90)}</span> : t.voice.status === 'gotowe' ? 'z poprzedniego przebiegu' : 'czeka na skrypt'}
                 </div>
               </Tile>
             ))}

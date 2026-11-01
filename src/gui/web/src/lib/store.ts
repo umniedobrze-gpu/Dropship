@@ -246,6 +246,14 @@ function applyEvent(s: Store, e: Ev, live: boolean): Store {
           if (live && !e.accepted) pendingToasts.push({ kind: 'info', title: `Skrypt ${e.video} wraca do poprawki`, body: e.issues[0] });
           break;
         }
+        case 'video.status': {
+          // Steps finished in an earlier run (skipped now) still show as done.
+          const t = tile(e.product, e.video);
+          if (e.script === 'done') t.script = { ...t.script, status: 'gotowe', words: e.words ?? t.script.words, viral: e.viral ?? t.script.viral };
+          if (e.voice === 'done') t.voice = { status: 'gotowe', provider: e.provider, durationMs: e.durationMs };
+          if (e.videoStep === 'done') t.video = { ...t.video, status: 'gotowe', pct: 100, path: e.path };
+          break;
+        }
         case 'viral.review': {
           const t = tile(e.product, e.video);
           t.script = { ...t.script, status: 'gotowe', words: e.words, viral: { score: e.score, rewritten: e.rewritten, rejected: e.rejected, best: e.best } };
