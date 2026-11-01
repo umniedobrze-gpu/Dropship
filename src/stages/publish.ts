@@ -12,6 +12,7 @@ import { runAgent, loadPrompt } from '../agents/runner.js';
 import { ask } from '../auth/oauth.js';
 import { PUBLISHERS, type Captions } from '../publishers/index.js';
 import { readScript } from './scripts.js';
+import { ctaCaptionInstruction, ctaConfig } from '../core/cta.js';
 import { videoPath } from './video.js';
 
 const log = logger('etap4:publikacja');
@@ -24,9 +25,11 @@ const publishedPath = (p: string) => paths.out(p, 'published.json');
 function fallbackCaptions(product: Product, hook: string): Captions {
   const tag = '#' + safeName(product.name).replace(/-/g, '');
   const base = `${hook}`.slice(0, 150);
+  const c = ctaConfig();
+  const cta = c.mode === 'comment' ? `Napisz „${c.keyword}” w komentarzu, a wyślę Ci link.` : c.mode === 'website' && c.url ? `Wejdź na ${c.url}.` : c.mode === 'custom' && c.text ? c.text : 'Link w profilu.';
   return {
-    tiktok: { caption: `${base} Link w bio 👆 ${tag} #tiktokmademebuyit #fyp #polska` },
-    instagram: { caption: `${base}\n\nLink w bio.\n\n${tag} #reels #gadżety #polska #musthave` },
+    tiktok: { caption: `${base} ${cta} ${tag} #tiktokmademebuyit #fyp #polska` },
+    instagram: { caption: `${base}\n\n${cta}\n\n${tag} #reels #gadżety #polska #musthave` },
     facebook: { description: `${base} Sprawdź tutaj: ${product.url} ${tag}` },
     youtube: { title: `${product.name} #Shorts`.slice(0, 100), description: `${base}\n${product.url}\n${tag} #shorts`, tags: [product.name, 'gadżety', 'shorts'] },
   };
@@ -43,7 +46,7 @@ export async function captionsFor(product: Product, n: number): Promise<Captions
       role: 'captions',
       meta: { product: product.id, video: n },
       name: `captions-${product.id}-${n}`,
-      systemPrompt: loadPrompt('captions.system.md'),
+      systemPrompt: loadPrompt('captions.system.md') + ctaCaptionInstruction(),
       prompt: loadPrompt('captions.user.md', { product: productBrief(product), angle: s.kat_narracji, hook: s.hook, text: s.tekst, url: product.url, shopName: loadConfig().shopName }),
     });
     c = r.data;

@@ -44,9 +44,10 @@ export async function prepareBundle(product: Product, voiceFiles: string[]): Pro
 
   // Every film picks its own track (different music per film), so all tracks are staged.
   const musicDir = path.resolve(paths.root, cfg.musicDir);
-  const tracks = listMusic();
+  const tracks = cfg.music ? listMusic() : [];
   for (const t of tracks) fs.copyFileSync(path.join(musicDir, t), path.join(pub, 'music', t));
-  if (!tracks.length) log.warn(`Brak muzyki w ${musicDir} — filmy bez podkładu`);
+  if (!cfg.music) log.info('Muzyka w tle wyłączona — filmy bez muzyki');
+  else if (!tracks.length) log.warn(`Brak muzyki w ${musicDir} — filmy bez podkładu`);
   else if (tracks.length < 3) log.warn(`Tylko ${tracks.length} utwór(y) w ${musicDir} — dodaj więcej, żeby każdy film miał inną muzykę`);
 
   log.info('Bundluję kompozycję Remotion…');

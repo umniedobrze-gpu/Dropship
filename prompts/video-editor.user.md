@@ -8,7 +8,7 @@ TWÓJ PRESET STYLU: {{preset}} ({{presetLabel}})
 - przejścia: {{transitions}}
 - napisy: {{captionStyle}} (ustawia kompozycja)
 - OTWARCIE tego filmu: {{opening}}
-Ekran CTA zaczyna się ok. {{ctaStartMs}} ms (ok. 2 s do końca).
+Ekran CTA zaczyna się ok. {{ctaStartMs}} ms (ok. 2 s do końca). Napis na przycisku CTA: {{ctaHeadline}}
 
 PRODUKT
 {{product}}

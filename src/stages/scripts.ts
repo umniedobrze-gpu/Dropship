@@ -10,6 +10,7 @@ import { writeJsonAtomic, readJson } from '../core/fsutil.js';
 import { pool } from '../core/retry.js';
 import { productBrief, type Product } from '../core/product.js';
 import { runAgent, loadPrompt } from '../agents/runner.js';
+import { ctaScriptInstruction, ctaValidatorNote, ctaFactText } from '../core/cta.js';
 
 const log = logger('etap1:skrypty');
 
@@ -69,7 +70,7 @@ export function staticChecks(text: string, product: Product, cfg = loadConfig().
   const english = text.match(/(?<!\p{L})(two|three|four|five|six|seven|eight|nine|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|the|and|with|this|that|you|your|price|buy|now)(?!\p{L})/iu);
   if (english) issues.push(`Angielskie wtrącenie „${english[0]}” — lektor ma mówić wyłącznie po polsku.`);
   // Every number in the script must already exist in the product data.
-  const source = (productBrief(product) + (loadConfig().shopName ?? '')).replace(/\s/g, '');
+  const source = (productBrief(product) + (loadConfig().shopName ?? '') + ctaFactText()).replace(/\s/g, '');
   for (const num of text.match(/\d+(?:[.,]\d+)?/g) ?? []) {
     if (!source.includes(num)) issues.push(`Liczba „${num}” nie występuje w danych produktu (zmyślony fakt?).`);
   }
@@ -81,7 +82,7 @@ const VALIDATOR_SCHEMA = { type: 'object', required: ['zaakceptowany'], properti
 /** Facts that are allowed although they are not in the product data. */
 function validatorContext(): string {
   const shop = loadConfig().shopName?.trim();
-  return `\n\nDOZWOLONE POZA DANYMI PRODUKTU (to NIE są zmyślone fakty, nie odrzucaj za nie):\n- nazwa sklepu w CTA${shop ? `: „${shop}”` : ''}\n- ogólne CTA typu „link w opisie”, „link w bio”, „sprawdź w sklepie”\n- opisowe nazywanie produktu zamiast jego nazwy handlowej (np. „lampka w kształcie księżyca”)\n`;
+  return `\n\nDOZWOLONE POZA DANYMI PRODUKTU (to NIE są zmyślone fakty, nie odrzucaj za nie):\n- nazwa sklepu w CTA${shop ? `: „${shop}”` : ''}\n- ogólne CTA typu „link w opisie”, „link w bio”, „sprawdź w sklepie”\n- opisowe nazywanie produktu zamiast jego nazwy handlowej (np. „lampka w kształcie księżyca”)\n${ctaValidatorNote()}`;
 }
 
 /**
@@ -113,7 +114,8 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
   const brief = productBrief(product);
   const system =
     loadPrompt('script-writer.system.md', { minWords: cfg.scripts.minWords, maxWords: cfg.scripts.maxWords }) +
-    '\n\nNAZWA PRODUKTU: jeśli nazwa handlowa jest niezręczna do odmiany (np. „Lampka księżyc 3D”), nie odmieniaj jej na siłę — opisz produkt naturalnie, np. „lampka w kształcie księżyca”.\n';
+    '\n\nNAZWA PRODUKTU: jeśli nazwa handlowa jest niezręczna do odmiany (np. „Lampka księżyc 3D”), nie odmieniaj jej na siłę — opisz produkt naturalnie, np. „lampka w kształcie księżyca”.\n' +
+    ctaScriptInstruction();
 
   let revision = '';
   let last = { issues: [] as string[], hard: [] as string[] };
@@ -252,7 +254,7 @@ export async function runViralEditor(product: Product, nums: number[]): Promise<
       role: 'viral',
       meta: { product: product.id, video: 0 },
       name: `viral-${product.id}`,
-      systemPrompt: loadPrompt('script-viral.system.md', { minScore, minWords: cfg.scripts.minWords, maxWords: cfg.scripts.maxWords }),
+      systemPrompt: loadPrompt('script-viral.system.md', { minScore, minWords: cfg.scripts.minWords, maxWords: cfg.scripts.maxWords }) + ctaScriptInstruction(),
       prompt: loadPrompt('script-viral.user.md', { product: productBrief(product), scripts: list, minScore }),
       schema: VIRAL_SCHEMA,
     });

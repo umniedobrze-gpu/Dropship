@@ -16,6 +16,7 @@ import { CAPTION_STYLES, MOTIONS, TRANSITIONS, type Motion, type Segment, type T
 import { PRESETS, presetFor, type StylePreset } from '../shared/presets.js';
 import type { VoiceMeta } from '../tts/types.js';
 import { readScript, angleFor } from './scripts.js';
+import { ctaHeadline, ctaFactText } from '../core/cta.js';
 import { voiceMetaPath, voicePath } from './voiceover.js';
 
 const log = logger('etap3:wideo');
@@ -199,7 +200,8 @@ async function designTimeline(product: Product, n: number, voice: VoiceMeta, mus
         cutMin: (preset.cutMinMs / 1000).toFixed(1), cutMax: (Math.min(3000, preset.cutMaxMs) / 1000).toFixed(1),
         motions: [...new Set(preset.motions)].join(', '), transitions: [...new Set(preset.transitions)].join(', '),
         captionStyle: preset.caption.style, ctaStartMs: ctaDefault,
-        music: musicTracks.length ? musicTracks.map((t) => `- ${t}`).join('\n') : '(brak utworów — pomiń pole music)',
+        music: musicTracks.length ? musicTracks.map((t) => `- ${t}`).join('\n') : '(muzyka wyłączona — film bez muzyki, pomiń pole music)',
+        ctaHeadline: ctaHeadline() ?? '(dowolny, maks. 4 słowa)',
       }),
     });
     raw = r.data;
@@ -217,7 +219,7 @@ async function designTimeline(product: Product, n: number, voice: VoiceMeta, mus
   segments = segments.map((s) => (s.kind === 'video' && clipMs.has(s.src) ? { ...s, mediaDurationMs: clipMs.get(s.src) } : s));
 
   // Honesty: on-screen texts may only contain numbers from the product data or the script.
-  const factSource = `${productBrief(product)} ${script.tekst} ${cfg.shopName}`;
+  const factSource = `${productBrief(product)} ${script.tekst} ${cfg.shopName} ${ctaFactText()}`;
   const scriptWords = new Set(voice.words.map((w) => normWord(w.word)));
   const emphasisWords = [...new Set((raw.emphasisWords ?? []).filter((w) => typeof w === 'string' && scriptWords.has(normWord(w))))].slice(0, 6);
   const hookTitle = typeof raw.hookTitle === 'string' && raw.hookTitle.trim().split(/\s+/).length <= 6 && onlyKnownNumbers(raw.hookTitle, factSource) ? raw.hookTitle.trim() : undefined;
@@ -239,7 +241,8 @@ async function designTimeline(product: Product, n: number, voice: VoiceMeta, mus
     emphasisWords,
     hookTitle,
     cta: {
-      headline: (raw.cta?.headline && onlyKnownNumbers(raw.cta.headline, factSource) ? raw.cta.headline : 'Link w bio').slice(0, 40),
+      // The CTA set in Ustawienia wins over the agent's headline.
+      headline: (ctaHeadline() ?? (raw.cta?.headline && onlyKnownNumbers(raw.cta.headline, factSource) ? raw.cta.headline : 'Link w profilu')).slice(0, 40),
       sub: ctaSubRaw.slice(0, 70),
       shopName: cfg.shopName,
       startMs: ctaStart,
@@ -301,7 +304,8 @@ export async function runVideoStage(product: Product, nums: number[]): Promise<n
 
   // 1) Editing agents in parallel: one agent per video designs its montage.
   log.info(`Projektuję montaż ${todo.length} filmów równolegle (agenci montażu, presety: ${todo.map((n) => presetFor(n).id).join(', ')})`);
-  const tracks = listMusic();
+  // Background music only when switched on (Ustawienia → Wideo → Muzyka w tle).
+  const tracks = cfg.video.music ? listMusic() : [];
   type Design = { n: number; source: string; props: TimelineProps; plan?: MontagePlan; music?: string; cached: boolean };
   const designs = await pool(todo, cfg.agents.parallel, async (n): Promise<Design> => {
     const tlFile = timelinePath(product.id, n);

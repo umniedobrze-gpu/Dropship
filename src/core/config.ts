@@ -28,6 +28,8 @@ export interface Config {
     viral?: { enabled: boolean; minScore: number };
     /** true: any note of the LLM validator blocks a script after the last attempt (default: only hard checks block). */
     strictValidation?: boolean;
+    /** call to action used in scripts, CTA screen and descriptions */
+    cta?: import('./cta.js').CtaConfig;
   };
   paths?: { output?: string; products?: string };
   gui?: { sounds?: boolean; notifications?: boolean };
@@ -41,7 +43,9 @@ export interface Config {
   };
   video: {
     width: number; height: number; fps: number; tailMs: number; musicVolume: number; musicDir: string;
-    accentColor: string; renderParallel: number; maxRerenders: number; durationToleranceMs: number; captionStyle?: string;
+    accentColor: string; renderParallel: number;
+    /** background music from musicDir (default: off — films without music) */
+    music?: boolean; maxRerenders: number; durationToleranceMs: number; captionStyle?: string;
   };
   publish: {
     /** false: stop after render, keep the file, nothing gets queued (GUI "Publikuj filmy po renderze"). */

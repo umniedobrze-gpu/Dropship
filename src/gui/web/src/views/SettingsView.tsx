@@ -46,6 +46,10 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
       { path: 'scripts.minWords', label: 'Minimum słów', desc: 'Ok. 90 słów ≈ 35 s czytania.', kind: 'number', min: 40, max: 400 },
       { path: 'scripts.maxWords', label: 'Maksimum słów', desc: 'Ok. 160 słów ≈ 60 s.', kind: 'number', min: 60, max: 500 },
       { path: 'scripts.maxRewrites', label: 'Maks. poprawek', desc: 'Ile razy walidator może odesłać skrypt do przepisania.', kind: 'number', min: 0, max: 5 },
+      { path: 'scripts.cta.mode', label: 'Wezwanie do działania (CTA)', desc: 'Jak kończy się każdy skrypt: lektor, ekran końcowy filmu i opisy na platformach mówią to samo.', kind: 'select', options: [['profile', '„Link znajduje się w moim profilu”'], ['comment', 'Napisz komentarz „…”, a wyślę link'], ['website', 'Wejdź na stronę (adres niżej)'], ['custom', 'Własny tekst (niżej)']] },
+      { path: 'scripts.cta.keyword', label: 'CTA: słowo do komentarza', desc: 'Dla „Napisz komentarz”: słowo, które widz ma wpisać, np. LAMPA.', kind: 'text' },
+      { path: 'scripts.cta.url', label: 'CTA: adres strony', desc: 'Dla „Wejdź na stronę”, np. luviastore.pl.', kind: 'text' },
+      { path: 'scripts.cta.text', label: 'CTA: własny tekst', desc: 'Dla „Własny tekst”: zdanie, w którego duchu agent kończy skrypt.', kind: 'text' },
       { path: 'scripts.strictValidation', label: 'Surowa walidacja', desc: 'Wyłączone (zalecane): po ostatniej poprawce blokują tylko twarde błędy (zmyślone liczby, angielski, opisy scen, długość); uwagi walidatora zostają zapisane, a film powstaje. Włączone: każda uwaga walidatora kasuje film.', kind: 'bool' },
       { path: 'scripts.viral.enabled', label: 'Redaktor viralowy', desc: 'Po walidacji ocenia wszystkie skrypty produktu (1–10) i przepisuje słabe. Nowa wersja przechodzi tę samą walidację, inaczej zostaje oryginał.', kind: 'bool' },
       { path: 'scripts.viral.minScore', label: 'Próg przepisania', desc: 'Skrypty z oceną poniżej tej wartości są przepisywane.', kind: 'number', min: 1, max: 10 },
@@ -66,6 +70,7 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
     title: 'Wideo', desc: 'Wygląd i parametry renderu.', fields: [
       { path: 'video.captionStyle', label: 'Styl napisów', desc: '„auto” = decyduje agent montażu.', kind: 'select', options: [['auto', 'auto (agent)'], ['pop', 'pop'], ['karaoke', 'karaoke'], ['box', 'box']] },
       { path: 'video.accentColor', label: 'Kolor akcentu', desc: 'Wyróżnione słowa i przycisk CTA.', kind: 'color' },
+      { path: 'video.music', label: 'Muzyka w tle', desc: 'Wyłączone (domyślnie): filmy bez muzyki, tylko głos. Włączone: każdy film dostaje utwór z assets/music.', kind: 'bool' },
       { path: 'video.musicVolume', label: 'Głośność muzyki', desc: '0–1, muzyka z assets/music ściszona pod głos (domyślnie 0.08).', kind: 'number', step: 0.01, min: 0, max: 1 },
       { path: 'video.tailMs', label: 'Ogon po głosie [ms]', desc: 'Ile filmu po ostatnim słowie (CTA zostaje na ekranie).', kind: 'number', step: 100, min: 0, max: 5000 },
       { path: 'video.renderParallel', label: 'Rendery równolegle', desc: 'Render jest ciężki dla CPU — 1–2 to rozsądne minimum.', kind: 'number', min: 1, max: 5 },

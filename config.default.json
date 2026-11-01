@@ -56,6 +56,12 @@
     "viral": {
       "enabled": true,
       "minScore": 7
+    },
+    "cta": {
+      "mode": "profile",
+      "keyword": "LINK",
+      "url": "",
+      "text": ""
     }
   },
   "tts": {
@@ -95,6 +101,7 @@
     "height": 1920,
     "fps": 30,
     "tailMs": 500,
+    "music": false,
     "musicVolume": 0.08,
     "musicDir": "assets/music",
     "accentColor": "#FFD400",
