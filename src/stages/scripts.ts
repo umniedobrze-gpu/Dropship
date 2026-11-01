@@ -60,7 +60,7 @@ export function staticChecks(text: string, product: Product, cfg = loadConfig().
     const m = text.match(re);
     if (m) issues.push(`Wygląda na instrukcję wizualną lub znak nie do przeczytania: „${m[0]}”. Zostaw wyłącznie tekst mówiony.`);
   }
-  const english = text.match(/(?<!\p{L})(one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|the|and|with|this|that|you|your|price|buy|now)(?!\p{L})/iu);
+  const english = text.match(/(?<!\p{L})(two|three|four|five|six|seven|eight|nine|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|the|and|with|this|that|you|your|price|buy|now)(?!\p{L})/iu);
   if (english) issues.push(`Angielskie wtrącenie „${english[0]}” — lektor ma mówić wyłącznie po polsku.`);
   // Every number in the script must already exist in the product data.
   const source = productBrief(product).replace(/\s/g, '');
