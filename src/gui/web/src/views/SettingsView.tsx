@@ -172,7 +172,8 @@ export function SettingsView() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title={<span className="flex items-center gap-2"><KeyRound size={16} />Klucze w .env</span>} desc="Tylko status: ustawione / brak. Wartości nigdy nie trafiają do przeglądarki.">
-          {!env.data?.exists && <div className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Brak pliku .env — skopiuj .env.example do .env.</div>}
+          {!env.data?.exists && <div className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Brak pliku .env — wklej klucz poniżej, a panel sam go utworzy.</div>}
+          <KeyForm keys={env.data?.keys.map((k) => k.key) ?? []} onSaved={() => env.reload()} />
           <div className="space-y-3">
             {groups.map((g) => (
               <div key={g}>
@@ -232,6 +233,36 @@ export function SettingsView() {
         <Button variant="ghost" disabled={!dirty} onClick={() => setDraft(config)}>Odrzuć zmiany</Button>
         <Button variant="primary" icon={<Save size={15} />} disabled={!dirty} onClick={() => save(draft).then(() => toast({ kind: 'ok', title: 'Zapisano config.json' })).catch((e) => toast({ kind: 'error', title: 'Nie zapisano', body: e.message }))}>Zapisz</Button>
       </div>
+    </div>
+  );
+}
+
+/** Paste a key → saved into .env (the panel creates the file); the value never comes back. */
+function KeyForm({ keys, onSaved }: { keys: string[]; onSaved: () => void }) {
+  const [key, setKey] = useState('GEMINI_API_KEY');
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const toast = useStore((s) => s.toast);
+  if (!keys.length) return null;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.06] p-3">
+      <select className="input w-auto font-mono text-xs" value={key} onChange={(e) => setKey(e.target.value)}>
+        {keys.map((k) => <option key={k} value={k}>{k}</option>)}
+      </select>
+      <input className="input min-w-0 flex-1 font-mono text-xs" type="password" placeholder="wklej wartość klucza" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" />
+      <Button size="sm" variant="primary" disabled={busy || !value.trim()} onClick={async () => {
+        setBusy(true);
+        try {
+          await api.put('/api/env', { key, value });
+          setValue('');
+          toast({ kind: 'ok', title: `Zapisano ${key} w .env`, body: 'Działa od razu; przebiegi uruchomione od teraz go używają.' });
+          onSaved();
+        } catch (e) {
+          toast({ kind: 'error', title: 'Nie zapisano', body: (e as Error).message });
+        } finally {
+          setBusy(false);
+        }
+      }}>Zapisz</Button>
     </div>
   );
 }

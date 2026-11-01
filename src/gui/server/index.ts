@@ -8,7 +8,7 @@ import fastifyStatic from '@fastify/static';
 import fastifyMultipart from '@fastify/multipart';
 import { paths } from '../../core/paths.js';
 import { loadConfig, reloadConfig, type PlatformId } from '../../core/config.js';
-import { readJson, safeName, writeJsonAtomic } from '../../core/fsutil.js';
+import { readJson, safeName, writeJsonAtomic, writeFileAtomic } from '../../core/fsutil.js';
 import { state } from '../../core/state.js';
 import { listProducts, loadProduct } from '../../core/product.js';
 import { loadToken } from '../../auth/tokens.js';
@@ -284,6 +284,32 @@ app.get('/api/env', async () => {
     keys: ENV_KEYS.map((k) => ({ ...k, set: !!parsed[k.key]?.trim() })),
     elevenlabsTail: mask(parsed.ELEVENLABS_API_KEY),
   };
+});
+/**
+ * Save one key into .env from the panel (whitelisted names only). Creates .env from .env.example
+ * when missing, replaces an existing line or appends one, and applies it to the running server
+ * at once. The value is never sent back to the browser.
+ */
+app.put<{ Body: { key: string; value: string } }>('/api/env', async (req, reply) => {
+  const key = String(req.body?.key ?? '');
+  const value = String(req.body?.value ?? '').trim();
+  if (!ENV_KEYS.some((k) => k.key === key)) return reply.code(400).send({ error: 'Nieznany klucz' });
+  if (/[\r\n]/.test(value)) return reply.code(400).send({ error: 'Klucz nie może zawierać nowych linii' });
+  const envFile = path.join(paths.root, '.env');
+  if (!fs.existsSync(envFile)) {
+    const example = path.join(paths.root, '.env.example');
+    fs.writeFileSync(envFile, fs.existsSync(example) ? fs.readFileSync(example, 'utf8') : '', 'utf8');
+  }
+  const lines = fs.readFileSync(envFile, 'utf8').split(/\r?\n/);
+  const re = new RegExp(`^\\s*#?\\s*${key}\\s*=`);
+  const i = lines.findIndex((l) => re.test(l));
+  const line = value ? `${key}=${value}` : `# ${key}=`;
+  if (i >= 0) lines[i] = line;
+  else lines.push(line);
+  writeFileAtomic(envFile, lines.join('\n').replace(/\n*$/, '\n'));
+  if (value) process.env[key] = value;
+  else delete process.env[key];
+  return { ok: true, set: !!value };
 });
 app.post('/api/fcc/test', async () => runCollect('agents-test', 'src/cli/agents-test.ts'));
 /** Is plain Claude Code signed in with the user's Claude account? (no tokens are returned) */
