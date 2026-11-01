@@ -62,7 +62,7 @@ export function resolveEngine(spec: string | undefined): { cmd: string; model?: 
   return { cmd: agentCommand(), model: spec || undefined, direct: false, env: process.env };
 }
 
-export type AgentRole = 'writer' | 'validator' | 'editor' | 'captions';
+export type AgentRole = 'writer' | 'validator' | 'viral' | 'editor' | 'captions';
 
 export interface AgentRequest {
   name: string;

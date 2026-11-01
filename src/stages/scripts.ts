@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { loadConfig, type Angle } from '../core/config.js';
 import { paths } from '../core/paths.js';
 import { state } from '../core/state.js';
@@ -22,9 +23,15 @@ export interface ScriptFile {
   kat_id: string;
   ocena_produktu?: unknown;
   walidacja: { poprawki: number; uwagi: string[] };
+  /** Redaktor viralowy: ocena 1–10 i informacja, czy skrypt został przez niego przepisany. */
+  viral?: { ocena: number; przepisany: boolean; mocne_strony?: string[]; slabe_strony?: string[]; oryginal?: { hook: string; tekst: string; liczba_slow: number; szacowany_czas_s: number }; odrzucona_wersja?: { tekst: string; problemy: string[] } };
 }
 
 interface WriterOut { hook: string; tekst: string; ocena_produktu?: unknown }
+interface ViralOut {
+  oceny: Array<{ numer: number; ocena: number; mocne_strony?: string[]; slabe_strony?: string[]; nowy_hook?: string; nowy_tekst?: string }>;
+  najlepszy?: number;
+}
 interface ValidatorOut { zaakceptowany: boolean; problemy?: string[]; sugestie?: string[] }
 
 export const angleFor = (n: number): Angle => {
@@ -63,12 +70,29 @@ export function staticChecks(text: string, product: Product, cfg = loadConfig().
   return issues;
 }
 
+const VALIDATOR_SCHEMA = { type: 'object', required: ['zaakceptowany'], properties: { zaakceptowany: { type: 'boolean' }, problemy: { type: 'array', items: { type: 'string' } }, sugestie: { type: 'array', items: { type: 'string' } } } };
+
+/** Static checks + LLM validator for one text; returns the list of problems (empty = accepted). */
+async function validateText(product: Product, n: number, text: string, attempt: number): Promise<string[]> {
+  const angle = angleFor(n);
+  const issues = staticChecks(text, product);
+  const v = await runAgent<ValidatorOut>({
+    role: 'validator',
+    meta: { product: product.id, video: n, attempt },
+    name: `validator-${product.id}-${n}-a${attempt}`,
+    systemPrompt: loadPrompt('script-validator.system.md'),
+    prompt: loadPrompt('script-validator.user.md', { product: productBrief(product), angleName: angle.name, text }),
+    schema: VALIDATOR_SCHEMA,
+  });
+  if (!v.data.zaakceptowany) issues.push(...(v.data.problemy ?? []), ...(v.data.sugestie ?? []).map((s) => `Sugestia: ${s}`));
+  return issues;
+}
+
 async function writeOne(product: Product, n: number): Promise<ScriptFile> {
   const cfg = loadConfig();
   const angle = angleFor(n);
   const brief = productBrief(product);
   const system = loadPrompt('script-writer.system.md', { minWords: cfg.scripts.minWords, maxWords: cfg.scripts.maxWords });
-  const validatorSystem = loadPrompt('script-validator.system.md');
 
   let revision = '';
   let lastIssues: string[] = [];
@@ -89,17 +113,8 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
     if (!writer?.tekst || !writer?.hook) throw new PipelineError(ErrorCode.AGENT_OUTPUT, `Skrypt ${n}: brak pól hook/tekst`);
     writer.tekst = writer.tekst.trim();
 
-    const issues = staticChecks(writer.tekst, product);
     // The 6th, lightweight agent: naturalness, no visual directions, no invented facts.
-    const v = await runAgent<ValidatorOut>({
-      role: 'validator',
-      meta: { product: product.id, video: n, attempt },
-      name: `validator-${product.id}-${n}-a${attempt}`,
-      systemPrompt: validatorSystem,
-      prompt: loadPrompt('script-validator.user.md', { product: brief, angleName: angle.name, text: writer.tekst }),
-      schema: { type: 'object', required: ['zaakceptowany'], properties: { zaakceptowany: { type: 'boolean' }, problemy: { type: 'array', items: { type: 'string' } }, sugestie: { type: 'array', items: { type: 'string' } } } },
-    });
-    if (!v.data.zaakceptowany) issues.push(...(v.data.problemy ?? []), ...(v.data.sugestie ?? []).map((s) => `Sugestia: ${s}`));
+    const issues = await validateText(product, n, writer.tekst, attempt);
 
     lastIssues = issues;
     emit('script.validation', { product: product.id, video: n, attempt, accepted: !issues.length, issues, words: countWords(writer.tekst) });
@@ -159,6 +174,98 @@ export async function runScriptsStage(product: Product, nums: number[]): Promise
   const fatal = results.find((r) => r.status === 'rejected' && r.reason instanceof PipelineError && r.reason.code === ErrorCode.AGENT_SPAWN);
   if (fatal && fatal.status === 'rejected') throw fatal.reason;
   return nums.filter((n) => state.video(product.id, n).script.status === 'done');
+}
+
+const VIRAL_SCHEMA = {
+  type: 'object', required: ['oceny'],
+  properties: {
+    oceny: { type: 'array', items: { type: 'object', required: ['numer', 'ocena'], properties: { numer: { type: 'number' }, ocena: { type: 'number' }, mocne_strony: { type: 'array', items: { type: 'string' } }, slabe_strony: { type: 'array', items: { type: 'string' } }, nowy_hook: { type: 'string' }, nowy_tekst: { type: 'string' } } } },
+    najlepszy: { type: 'number' },
+  },
+};
+
+/**
+ * Redaktor viralowy: one agent sees all scripts of the product at once, scores each 1–10
+ * and rewrites those below minScore. A rewrite only replaces the original after it passes
+ * the same static checks + validator as the writer's version; otherwise the original stays.
+ * Scripts that already carry a `viral` review are not rewritten again (resume-safe).
+ */
+export async function runViralEditor(product: Product, nums: number[]): Promise<void> {
+  const cfg = loadConfig();
+  const vc = cfg.scripts.viral;
+  if (vc?.enabled === false || !nums.length) return;
+  const minScore = vc?.minScore ?? 7;
+  // Context = every finished script of this product (also ones outside this run), so a single
+  // redone script is still compared against its siblings; only the ones in `nums` may be rewritten.
+  const dir = path.dirname(scriptPath(product.id, 1));
+  const all = new Set(nums);
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    const m = f.match(/^script_(\d+)\.json$/);
+    if (m) all.add(Number(m[1]));
+  }
+  const scripts = [...all].sort((a, b) => a - b).filter((n) => fs.existsSync(scriptPath(product.id, n))).map((n) => readScript(product.id, n));
+  const pending = scripts.filter((s) => nums.includes(s.numer) && !s.viral);
+  if (!pending.length) {
+    log.info('Redaktor viralowy: wszystkie skrypty już ocenione — pomijam (wznowienie).');
+    return;
+  }
+
+  const list = scripts
+    .map((s) => `--- SKRYPT ${s.numer} · kąt: ${s.kat_narracji}${pending.includes(s) ? '' : ' (już oceniony, nie przepisuj)'} ---\n${s.tekst}`)
+    .join('\n\n');
+  emit('viral.start', { product: product.id, videos: pending.map((s) => s.numer) });
+  log.info(`Redaktor viralowy ocenia ${scripts.length} skryptów (przepisuje oceny < ${minScore})`);
+
+  let out: ViralOut;
+  try {
+    const r = await runAgent<ViralOut>({
+      role: 'viral',
+      meta: { product: product.id, video: 0 },
+      name: `viral-${product.id}`,
+      systemPrompt: loadPrompt('script-viral.system.md', { minScore, minWords: cfg.scripts.minWords, maxWords: cfg.scripts.maxWords }),
+      prompt: loadPrompt('script-viral.user.md', { product: productBrief(product), scripts: list, minScore }),
+      schema: VIRAL_SCHEMA,
+    });
+    out = r.data;
+    if (!Array.isArray(out?.oceny)) throw new PipelineError(ErrorCode.AGENT_OUTPUT, 'Redaktor viralowy: brak listy „oceny”');
+  } catch (e) {
+    // The editor is an improvement step: if it fails, the validated scripts stay as they are.
+    if (e instanceof PipelineError && e.code === ErrorCode.AGENT_SPAWN) throw e;
+    const info = errInfo(e);
+    log.warn(`Redaktor viralowy nie zadziałał (${info.code} ${info.message}) — zostawiam skrypty autora.`);
+    emit('viral.error', { product: product.id, error: info.message });
+    return;
+  }
+
+  await Promise.all(
+    pending.map(async (s) => {
+      const o = out.oceny.find((x) => Number(x.numer) === s.numer);
+      const ocena = Math.max(1, Math.min(10, Math.round(Number(o?.ocena) || minScore)));
+      const base = { ocena, mocne_strony: o?.mocne_strony, slabe_strony: o?.slabe_strony };
+      const newText = o?.nowy_tekst?.trim();
+      let result: ScriptFile = { ...s, viral: { ...base, przepisany: false } };
+
+      if (ocena < minScore && newText && newText !== s.tekst) {
+        const issues = await validateText(product, s.numer, newText, 9).catch((e) => [`Walidacja nie zadziałała: ${errInfo(e).message}`]);
+        if (!issues.length) {
+          const words = countWords(newText);
+          const hook = o?.nowy_hook?.trim() || newText.split(/(?<=[.!?])\s+/).slice(0, 1).join(' ');
+          result = {
+            ...s, hook, tekst: newText, liczba_slow: words, szacowany_czas_s: estSeconds(words),
+            viral: { ...base, przepisany: true, oryginal: { hook: s.hook, tekst: s.tekst, liczba_slow: s.liczba_slow, szacowany_czas_s: s.szacowany_czas_s } },
+          };
+          log.ok(`Redaktor viralowy przepisał skrypt ${s.numer} (ocena ${ocena}/10, ${words} słów)`);
+        } else {
+          result = { ...s, viral: { ...base, przepisany: false, odrzucona_wersja: { tekst: newText, problemy: issues } } };
+          log.warn(`Skrypt ${s.numer}: wersja redaktora viralowego odrzucona przez walidację — zostaje oryginał. ${issues.join(' | ')}`);
+        }
+      } else log.info(`Skrypt ${s.numer}: ocena viralowa ${ocena}/10${ocena < minScore ? ' (brak nowej wersji, zostaje oryginał)' : ''}`);
+
+      writeJsonAtomic(scriptPath(product.id, s.numer), result);
+      emit('viral.review', { product: product.id, video: s.numer, score: ocena, rewritten: !!result.viral?.przepisany, best: out.najlepszy === s.numer, words: result.liczba_slow });
+    }),
+  );
+  emit('viral.done', { product: product.id, best: out.najlepszy });
 }
 
 export const readScript = (p: string, n: number) => readJson<ScriptFile>(scriptPath(p, n));

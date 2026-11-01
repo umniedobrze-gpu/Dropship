@@ -7,6 +7,7 @@ import { writeFileAtomic, readJson, writeJsonAtomic } from '../../core/fsutil.js
 export const ROLE_FILES: Record<string, { label: string; files: string[] }> = {
   writer: { label: 'Autor skryptów', files: ['script-writer.system.md', 'script-writer.user.md'] },
   validator: { label: 'Walidator', files: ['script-validator.system.md', 'script-validator.user.md'] },
+  viral: { label: 'Redaktor viralowy', files: ['script-viral.system.md', 'script-viral.user.md'] },
   editor: { label: 'Montażysta', files: ['video-editor.system.md', 'video-editor.user.md'] },
   captions: { label: 'Opisy i hashtagi', files: ['captions.system.md', 'captions.user.md'] },
 };

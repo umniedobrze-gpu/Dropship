@@ -14,13 +14,17 @@ export interface Config {
     command: string;
     commandCandidates: string[];
     model: string;
-    models?: Partial<Record<'writer' | 'validator' | 'editor' | 'captions', string>>;
+    models?: Partial<Record<'writer' | 'validator' | 'viral' | 'editor' | 'captions', string>>;
     parallel: number;
     timeoutSec: number;
     useJsonSchema: boolean;
     extraArgs: string[];
   };
-  scripts: { minWords: number; maxWords: number; maxRewrites: number; angles: Angle[] };
+  scripts: {
+    minWords: number; maxWords: number; maxRewrites: number; angles: Angle[];
+    /** Redaktor viralowy: ocenia wszystkie skrypty produktu i przepisuje te z oceną < minScore. */
+    viral?: { enabled: boolean; minScore: number };
+  };
   paths?: { output?: string; products?: string };
   gui?: { sounds?: boolean; notifications?: boolean };
   tts: {

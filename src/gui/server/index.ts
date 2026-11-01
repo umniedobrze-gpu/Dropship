@@ -109,9 +109,9 @@ app.post<{ Body: { retryFailed?: boolean } }>('/api/run/resume', async (req, rep
 });
 /** Re-run ONE agent / one video: maps the role to the stage it lives in. */
 app.post<{ Body: { product: string; video: number; role: string; dryRun?: boolean } }>('/api/run/agent', async (req, reply) => {
-  const redo = { writer: 'script', validator: 'script', editor: 'video', captions: 'captions', voice: 'voice', render: 'render' }[req.body.role];
+  const redo = { writer: 'script', validator: 'script', viral: 'viral', editor: 'video', captions: 'captions', voice: 'voice', render: 'render' }[req.body.role];
   if (!redo) return reply.code(400).send({ error: 'Nieznana rola' });
-  const r = startRun(runArgs({ product: req.body.product, videos: [req.body.video], redo, dryRun: req.body.dryRun ?? true, publish: false }));
+  const r = startRun(runArgs({ product: req.body.product, videos: req.body.video > 0 ? [req.body.video] : undefined, redo, dryRun: req.body.dryRun ?? true, publish: false }));
   return r.ok ? status() : reply.code(409).send({ error: r.error });
 });
 

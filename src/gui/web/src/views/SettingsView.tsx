@@ -32,6 +32,7 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
       { path: 'agents.command', label: 'Komenda agenta', desc: '„auto” próbuje kolejno fcc-claude, potem claude.', kind: 'text' },
       { path: 'agents.models.writer', label: 'Model: autor skryptów', desc: 'Najważniejsza rola — tu daj najmocniejszy model w polskim.', kind: 'select', options: TIER },
       { path: 'agents.models.validator', label: 'Model: walidator', desc: 'Sprawdza skrypty; może być szybszy i tańszy.', kind: 'select', options: TIER },
+      { path: 'agents.models.viral', label: 'Model: redaktor viralowy', desc: 'Ocenia wszystkie skrypty produktu i przepisuje słabe — daj mocny model.', kind: 'select', options: TIER },
       { path: 'agents.models.editor', label: 'Model: montażysta', desc: 'Projektuje timeline montażu każdego filmu.', kind: 'select', options: TIER },
       { path: 'agents.models.captions', label: 'Model: opisy i hashtagi', desc: 'Opisy pod każdą platformę.', kind: 'select', options: TIER },
       { path: 'agents.parallel', label: 'Agenci równolegle', desc: 'Ilu agentów pracuje naraz (limity darmowych providerów mogą wymagać mniej).', kind: 'number', min: 1, max: 10 },
@@ -44,6 +45,8 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
       { path: 'scripts.minWords', label: 'Minimum słów', desc: 'Ok. 90 słów ≈ 35 s czytania.', kind: 'number', min: 40, max: 400 },
       { path: 'scripts.maxWords', label: 'Maksimum słów', desc: 'Ok. 160 słów ≈ 60 s.', kind: 'number', min: 60, max: 500 },
       { path: 'scripts.maxRewrites', label: 'Maks. poprawek', desc: 'Ile razy walidator może odesłać skrypt do przepisania.', kind: 'number', min: 0, max: 5 },
+      { path: 'scripts.viral.enabled', label: 'Redaktor viralowy', desc: 'Po walidacji ocenia wszystkie skrypty produktu (1–10) i przepisuje słabe. Nowa wersja przechodzi tę samą walidację, inaczej zostaje oryginał.', kind: 'bool' },
+      { path: 'scripts.viral.minScore', label: 'Próg przepisania', desc: 'Skrypty z oceną poniżej tej wartości są przepisywane.', kind: 'number', min: 1, max: 10 },
     ],
   },
   {

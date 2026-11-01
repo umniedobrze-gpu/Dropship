@@ -180,6 +180,7 @@ export function PipelineView() {
   });
 
   const agentFor = (id?: string) => (id ? st.agents[id] : undefined);
+  const viralAgents = Object.values(st.agents).filter((a) => a.role === 'viral').sort((a, b) => b.startedAt - a.startedAt);
   const waiting = queue.data?.waitingConfirm?.length ?? 0;
 
   return (
@@ -262,8 +263,15 @@ export function PipelineView() {
         </div>
         <Connector active={st.stages.scripts === 'active'} done={st.stages.scripts === 'done'} />
         <div className="grid min-w-0 flex-1 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))]">
-          <StageCard n="Etap 1" title="Skrypty" subtitle="5 agentów kreatywnych + walidator" icon={<PenLine size={18} />} color="#a78bfa" state={st.stages.scripts}>
+          <StageCard n="Etap 1" title="Skrypty" subtitle="5 agentów kreatywnych + walidator + redaktor viralowy" icon={<PenLine size={18} />} color="#a78bfa" state={st.stages.scripts}>
             {tiles.length === 0 && <EmptyTiles />}
+            {viralAgents.slice(0, 1).map((v) => (
+              <button key={v.id} onClick={() => st.select(v.id)} className="mb-2 flex w-full items-center gap-2 rounded-xl border border-viral/30 bg-rose-500/[0.06] px-3 py-2 text-left text-xs hover:bg-rose-500/[0.12]">
+                <span className="font-semibold text-viral">{ROLE_META.viral.label}</span>
+                <span className="text-ink-400">{v.product}</span>
+                <span className="ml-auto"><StatusPill status={v.status} /></span>
+              </button>
+            ))}
             {tiles.map((t, i) => {
               const a = agentFor(t.script.agentId);
               const role = a?.role ?? 'writer';
@@ -277,6 +285,8 @@ export function PipelineView() {
                     <span style={{ color: ROLE_META[role].color }} className="font-semibold">{ROLE_META[role].label}</span>
                     {t.script.attempt > 0 && <Badge color="#fb923c">próba {t.script.attempt + 1}</Badge>}
                     {t.script.words && <span className="text-ink-400">{t.script.words} słów</span>}
+                    {t.script.viral && <Badge color={t.script.viral.rewritten ? '#f43f5e' : t.script.viral.score >= 7 ? '#34d399' : '#fbbf24'}>{t.script.viral.rewritten ? `przepisany · ${t.script.viral.score}/10` : `viral ${t.script.viral.score}/10`}</Badge>}
+                    {t.script.viral?.best && <Badge color="#a78bfa">najlepszy</Badge>}
                   </div>
                   <AgentMeta a={a} />
                 </Tile>

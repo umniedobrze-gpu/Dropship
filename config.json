@@ -10,8 +10,9 @@
     ],
     "model": "",
     "models": {
-      "writer": "anthropic/openai/gpt-6-luna",
-      "validator": "anthropic/openai/gpt-6-luna",
+      "writer": "claude:opus",
+      "validator": "claude:sonnet",
+      "viral": "claude:opus",
       "editor": "anthropic/openai/gpt-5.6-terra",
       "captions": "anthropic/openai/gpt-5.6-terra"
     },
@@ -50,7 +51,11 @@
         "name": "Reakcja „nie wiedziałem, że to istnieje”",
         "hook": "Zacznij od szczerej reakcji odkrycia produktu, jak polecenie od kumpla."
       }
-    ]
+    ],
+    "viral": {
+      "enabled": true,
+      "minScore": 7
+    }
   },
   "tts": {
     "providers": [

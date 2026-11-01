@@ -121,6 +121,30 @@ function Result({ a }: { a: AgentRun }) {
       </div>
     );
   }
+  if (a.role === 'viral' && Array.isArray(j?.oceny)) {
+    return (
+      <div className="space-y-3">
+        {j.oceny.map((o: any) => (
+          <div key={o.numer} className={`rounded-2xl border p-4 ${o.nowy_tekst ? 'border-rose-400/30 bg-rose-500/[0.06]' : 'border-white/[0.06]'}`}>
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <b>Skrypt {o.numer}</b>
+              <Badge color={o.ocena >= 7 ? '#34d399' : '#fbbf24'}>{o.ocena}/10</Badge>
+              {j.najlepszy === o.numer && <Badge color="#a78bfa">najlepszy</Badge>}
+              {o.nowy_tekst && <Badge color="#f43f5e">przepisany</Badge>}
+            </div>
+            {(o.mocne_strony ?? []).map((p: string, i: number) => <div key={'m' + i} className="text-sm text-emerald-200">+ {p}</div>)}
+            {(o.slabe_strony ?? []).map((p: string, i: number) => <div key={'s' + i} className="text-sm text-amber-200">− {p}</div>)}
+            {o.nowy_tekst && (
+              <div className="mt-3 rounded-xl bg-black/20 p-3">
+                <div className="mb-1 flex items-center"><span className="label">Nowa wersja (trafia do lektora po walidacji)</span><button className="ml-auto text-ink-400 hover:text-white" onClick={() => copy(o.nowy_tekst)}><Copy size={13} /></button></div>
+                <div className="text-sm leading-7">{o.nowy_tekst}</div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  }
   if (a.role === 'captions' && j) {
     return (
       <div className="grid gap-3 sm:grid-cols-2">
@@ -252,7 +276,7 @@ export function AgentDrawer() {
             <div className="border-b border-white/[0.06] p-6" style={{ background: `linear-gradient(180deg, ${meta?.color}14, transparent)` }}>
               <div className="flex items-start gap-4">
                 <div className="grid h-12 w-12 place-items-center rounded-2xl" style={{ background: `${meta?.color}22`, color: meta?.color }}>
-                  {a.role === 'validator' ? <Trophy size={22} /> : a.role === 'editor' ? <FileCode2 size={22} /> : <Radio size={22} />}
+                  {a.role === 'validator' || a.role === 'viral' ? <Trophy size={22} /> : a.role === 'editor' ? <FileCode2 size={22} /> : <Radio size={22} />}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -261,7 +285,7 @@ export function AgentDrawer() {
                     {override && <Badge color="#9aa2c3">archiwalna próba</Badge>}
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-400">
-                    <span>{a.product} · film {a.video}</span>
+                    <span>{a.product} · {a.video ? `film ${a.video}` : 'wszystkie filmy'}</span>
                     <span>próba {a.attempt + 1}</span>
                     <span title="model zwrócony przez providera">model: <b className="text-ink-200">{a.model ?? '—'}</b></span>
                     <span>poziom: {a.tier}</span>

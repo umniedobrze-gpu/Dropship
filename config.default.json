@@ -12,6 +12,7 @@
     "models": {
       "writer": "opus",
       "validator": "haiku",
+      "viral": "opus",
       "editor": "sonnet",
       "captions": "sonnet"
     },
@@ -50,7 +51,11 @@
         "name": "Reakcja „nie wiedziałem, że to istnieje”",
         "hook": "Zacznij od szczerej reakcji odkrycia produktu, jak polecenie od kumpla."
       }
-    ]
+    ],
+    "viral": {
+      "enabled": true,
+      "minScore": 7
+    }
   },
   "tts": {
     "providers": [

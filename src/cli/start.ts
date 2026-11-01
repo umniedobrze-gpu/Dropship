@@ -9,7 +9,7 @@ import { paths } from '../core/paths.js';
 import { state } from '../core/state.js';
 import { listProducts, loadProduct } from '../core/product.js';
 import { agentCommand, loadRunNotes } from '../agents/runner.js';
-import { runScriptsStage, angleFor, scriptPath } from '../stages/scripts.js';
+import { runScriptsStage, runViralEditor, angleFor, scriptPath } from '../stages/scripts.js';
 import { runVoiceStage, voicePath, voiceMetaPath } from '../stages/voiceover.js';
 import { runVideoStage, videoPath, timelinePath } from '../stages/video.js';
 import { runPublishStage, runPublishWorker, enabledPlatforms, captionsFor } from '../stages/publish.js';
@@ -21,7 +21,7 @@ const { values } = parseArgs({
     count: { type: 'string' },
     /** only these video numbers, e.g. "2" or "1,3" */
     videos: { type: 'string' },
-    /** regenerate the selected videos from a stage: script | voice | video | render | captions */
+    /** regenerate the selected videos from a stage: script | viral | voice | video | render | captions */
     redo: { type: 'string' },
     'dry-run': { type: 'boolean', default: false },
     approve: { type: 'boolean', default: false },
@@ -42,7 +42,7 @@ const nums = values.videos
   ? [...new Set(values.videos.split(/[,\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0))]
   : Array.from({ length: Math.max(1, Number(values.count ?? cfg.videosPerProduct)) }, (_, i) => i + 1);
 const publishOverride = values['no-publish'] ? false : values.publish;
-const REDO = ['script', 'voice', 'video', 'render', 'captions'] as const;
+const REDO = ['script', 'viral', 'voice', 'video', 'render', 'captions'] as const;
 const redo = values.redo as (typeof REDO)[number] | undefined;
 if (redo && !REDO.includes(redo)) {
   log.error(`E_CONFIG --redo musi być jednym z: ${REDO.join(', ')}`);
@@ -81,13 +81,23 @@ async function applyRedo(product: string) {
     const captions = paths.out(product, 'captions', `captions_${n}.json`);
     const files: Record<string, string[]> = {
       script: [scriptPath(product, n), voicePath(product, n), voiceMetaPath(product, n), timelinePath(product, n), videoPath(product, n), captions],
+      viral: [voicePath(product, n), voiceMetaPath(product, n), timelinePath(product, n), videoPath(product, n), captions],
       voice: [voicePath(product, n), voiceMetaPath(product, n), timelinePath(product, n), videoPath(product, n)],
       video: [timelinePath(product, n), videoPath(product, n)],
       render: [videoPath(product, n)],
       captions: [captions],
     };
+    if (redo === 'viral') {
+      // Back to the writer's validated text, without the review, so the viral editor judges it again.
+      const sp = scriptPath(product, n);
+      if (!fs.existsSync(sp)) continue;
+      const s = JSON.parse(fs.readFileSync(sp, 'utf8'));
+      if (s.viral?.oryginal) Object.assign(s, s.viral.oryginal);
+      delete s.viral;
+      fs.writeFileSync(sp, JSON.stringify(s, null, 2), 'utf8');
+    }
     archive(product, files[redo]);
-    if (redo !== 'captions') await state.resetFrom(product, n, redo === 'render' ? 'video' : redo);
+    if (redo !== 'captions') await state.resetFrom(product, n, redo === 'render' ? 'video' : redo === 'viral' ? 'voice' : redo);
     log.info(`Film ${n}: reset od etapu „${redo}” (poprzednie pliki w output/${product}/_archiwum/)`);
   }
 }
@@ -105,6 +115,7 @@ for (const id of products) {
     for (const n of nums) state.video(id, n, angleFor(n).id);
     emit('stage.start', { stage: 'scripts', product: id, videos: nums });
     const scripts = await runScriptsStage(product, nums);
+    await runViralEditor(product, scripts);
     emit('stage.done', { stage: 'scripts', product: id, ok: scripts });
     log.info(`Etap 1: ${scripts.length}/${nums.length} skryptów gotowych`);
     emit('stage.start', { stage: 'voice', product: id, videos: scripts });

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { playError, playSuccess, playTick } from './sound';
 
-export type Role = 'writer' | 'validator' | 'editor' | 'captions';
+export type Role = 'writer' | 'validator' | 'viral' | 'editor' | 'captions';
 export type AgentStatus = 'czeka' | 'myśli' | 'pisze' | 'waliduje' | 'gotowe' | 'poprawka' | 'błąd';
 
 export interface Bubble {
@@ -35,7 +35,7 @@ export interface AgentRun {
 export interface VideoTile {
   product: string;
   n: number;
-  script: { status: AgentStatus; attempt: number; agentId?: string; words?: number; issues?: string[] };
+  script: { status: AgentStatus; attempt: number; agentId?: string; words?: number; issues?: string[]; viral?: { score: number; rewritten: boolean; best?: boolean } };
   voice: { status: 'czeka' | 'generuje' | 'gotowe' | 'błąd'; provider?: string; durationMs?: number; error?: string };
   video: { status: 'czeka' | 'montaż' | 'render' | 'gotowe' | 'błąd'; agentId?: string; pct: number; shots?: number; source?: string; path?: string; qa?: Record<string, unknown> };
   publish: { planned: string[]; done: string[]; errors: Array<{ platform: string; error: string }>; unpublished?: { reason: string; path: string }; approval?: boolean };
@@ -167,7 +167,7 @@ export const useStore = create<Store>((set, get) => ({
             if (e.role === 'writer' || e.role === 'validator') t.script = { ...t.script, status: a.status, attempt: e.attempt ?? 0, agentId: e.id };
             if (e.role === 'editor') t.video = { ...t.video, status: 'montaż', agentId: e.id };
           }
-          patch.activity = `${roleLabel(e.role)} · film ${e.video}`;
+          patch.activity = e.video ? `${roleLabel(e.role)} · film ${e.video}` : `${roleLabel(e.role)} · wszystkie skrypty`;
           break;
         }
         case 'agent.init':
@@ -230,6 +230,15 @@ export const useStore = create<Store>((set, get) => ({
           if (live && !e.accepted) get().toast({ kind: 'info', title: `Skrypt ${e.video} wraca do poprawki`, body: e.issues[0] });
           break;
         }
+        case 'viral.review': {
+          const t = tile(e.product, e.video);
+          t.script = { ...t.script, status: 'gotowe', words: e.words, viral: { score: e.score, rewritten: e.rewritten, best: e.best } };
+          if (live && e.rewritten) get().toast({ kind: 'info', title: `Redaktor viralowy przepisał skrypt ${e.video}`, body: `Ocena oryginału: ${e.score}/10` });
+          break;
+        }
+        case 'viral.error':
+          if (live) get().toast({ kind: 'error', title: 'Redaktor viralowy nie zadziałał', body: `Zostają skrypty autora. ${e.error ?? ''}`.trim() });
+          break;
         case 'voice.start':
           tile(e.product, e.video).voice = { status: 'generuje' };
           break;
@@ -299,6 +308,7 @@ export const useStore = create<Store>((set, get) => ({
 export const ROLE_META: Record<string, { label: string; color: string; tw: string }> = {
   writer: { label: 'Autor skryptu', color: '#a78bfa', tw: 'text-writer' },
   validator: { label: 'Walidator', color: '#fbbf24', tw: 'text-validator' },
+  viral: { label: 'Redaktor viralowy', color: '#f43f5e', tw: 'text-viral' },
   editor: { label: 'Montażysta', color: '#22d3ee', tw: 'text-editor' },
   captions: { label: 'Opisy', color: '#f472b6', tw: 'text-captions' },
 };
