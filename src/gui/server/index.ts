@@ -274,6 +274,7 @@ const ENV_KEYS = [
   { key: 'META_APP_ID', group: 'Facebook / Instagram' }, { key: 'META_APP_SECRET', group: 'Facebook / Instagram' }, { key: 'META_REDIRECT_URI', group: 'Facebook / Instagram' },
   { key: 'GOOGLE_CLIENT_ID', group: 'YouTube' }, { key: 'GOOGLE_CLIENT_SECRET', group: 'YouTube' },
   { key: 'ELEVENLABS_API_KEY', group: 'ElevenLabs (opcjonalnie)', optional: true },
+  { key: 'GEMINI_API_KEY', group: 'Gemini API — agenci i głos (opcjonalnie)', optional: true },
 ];
 app.get('/api/env', async () => {
   const envFile = path.join(paths.root, '.env');
@@ -290,7 +291,7 @@ app.get('/api/engines', async () => {
   const env = { ...process.env };
   for (const k of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY']) delete env[k];
   const r = spawnSync('claude', ['auth', 'status'], { encoding: 'utf8', env, shell: process.platform === 'win32', timeout: 20000 });
-  const gemini = { installed: !!resolveGemini(), loggedIn: fs.existsSync(path.join(os.homedir(), '.gemini', 'oauth_creds.json')) };
+  const gemini = { installed: !!resolveGemini(), loggedIn: fs.existsSync(path.join(os.homedir(), '.gemini', 'oauth_creds.json')), apiKey: !!(process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim()) };
   if (r.error || r.status === null) return { claude: { installed: false, loggedIn: false }, gemini };
   try {
     const j = JSON.parse(r.stdout);

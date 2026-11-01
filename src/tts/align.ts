@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
-import { run } from '../core/media.js';
+import { run, ffmpegPath } from '../core/media.js';
 import type { WordTimestamp } from './types.js';
 
 const norm = (w: string) => w.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '');
@@ -85,4 +85,65 @@ export async function whisperAlign(audioFile: string, scriptText: string, workDi
   } catch {
     return null;
   }
+}
+
+/**
+ * Better estimate when the engine gives no timings and faster-whisper is missing:
+ * find pauses in the audio (ffmpeg silencedetect) and pin sentence/clause boundaries to them,
+ * then distribute words proportionally inside each piece. Keeps captions in sync per sentence.
+ */
+export async function estimateWithPauses(audioFile: string, scriptText: string, durationMs: number): Promise<WordTimestamp[] | null> {
+  const r = await run(ffmpegPath(), ['-hide_banner', '-i', audioFile, '-af', 'silencedetect=noise=-35dB:d=0.18', '-f', 'null', '-'], { timeoutMs: 60000 }).catch(() => null);
+  if (!r) return null;
+  const starts = [...r.stderr.matchAll(/silence_start: ([\d.]+)/g)].map((m) => parseFloat(m[1]) * 1000);
+  const ends = [...r.stderr.matchAll(/silence_end: ([\d.]+)/g)].map((m) => parseFloat(m[1]) * 1000);
+  const pauses = starts.map((s, i) => ({ s, e: ends[i] ?? durationMs })).filter((p) => p.e > p.s);
+  // speech span = from end of leading silence to start of trailing silence
+  const lead = pauses.length && pauses[0].s < 50 ? pauses.shift()!.e : 0;
+  const tail = pauses.length && pauses[pauses.length - 1].e > durationMs - 50 ? pauses.pop()!.s : durationMs;
+
+  const words = scriptText.split(/\s+/).filter(Boolean);
+  // break candidates: after sentence end (strong) or comma etc. (weak)
+  const breaks = words.map((w, i) => (i === words.length - 1 ? 0 : /[.!?…]$/.test(w) ? 2 : /[,;:—–-]$/.test(w) ? 1 : 0));
+  const strong = breaks.map((b, i) => (b === 2 ? i : -1)).filter((i) => i >= 0);
+  if (!pauses.length) return null;
+  // Pick the longest pauses, as many as sentence breaks (then weak breaks), in time order.
+  const want = Math.min(pauses.length, strong.length + breaks.filter((b) => b === 1).length);
+  const chosenPauses = [...pauses].sort((a, b) => b.e - b.s - (a.e - a.s)).slice(0, want).sort((a, b) => a.s - b.s);
+  const breakIdx = (chosenPauses.length <= strong.length ? strong : breaks.map((b, i) => (b ? i : -1)).filter((i) => i >= 0));
+  // If counts differ, spread pauses over breaks by relative text position.
+  const weights = words.map((w) => Math.max(2, norm(w).length) + (/[.,!?;:]$/.test(w) ? 2 : 0));
+  const totalW = weights.reduce((x, y) => x + y, 0);
+  const cumAt = (i: number) => weights.slice(0, i + 1).reduce((x, y) => x + y, 0) / totalW;
+  const span = tail - lead;
+  const pins: Array<{ wordIdx: number; endMs: number; nextStartMs: number }> = [];
+  for (const p of chosenPauses) {
+    const rel = (p.s - lead) / Math.max(1, span);
+    let best = -1;
+    let d = Infinity;
+    for (const bi of breakIdx) {
+      if (pins.some((x) => x.wordIdx >= bi)) continue;
+      const dd = Math.abs(cumAt(bi) - rel);
+      if (dd < d) (d = dd), (best = bi);
+    }
+    if (best >= 0 && d < 0.2) pins.push({ wordIdx: best, endMs: p.s, nextStartMs: p.e });
+  }
+  pins.sort((a, b) => a.wordIdx - b.wordIdx);
+  const out: WordTimestamp[] = [];
+  let from = 0;
+  let t0 = lead;
+  for (const pin of [...pins, { wordIdx: words.length - 1, endMs: tail, nextStartMs: tail }]) {
+    const seg = words.slice(from, pin.wordIdx + 1);
+    const ws = weights.slice(from, pin.wordIdx + 1);
+    const sw = ws.reduce((x, y) => x + y, 0) || 1;
+    let t = t0;
+    seg.forEach((w, k) => {
+      const len = (ws[k] / sw) * Math.max(1, pin.endMs - t0);
+      out.push({ word: w, startMs: Math.round(t), endMs: Math.round(t + len) });
+      t += len;
+    });
+    from = pin.wordIdx + 1;
+    t0 = pin.nextStartMs;
+  }
+  return out.length === words.length ? normalize(out, durationMs) : null;
 }

@@ -37,7 +37,8 @@ export function ctaScriptInstruction(): string {
 export function ctaValidatorNote(): string {
   const c = ctaConfig();
   const what = { comment: `prośba o komentarz „${c.keyword}” i wysłanie linku w wiadomości`, website: `adres strony ${c.url}`, profile: '„link w profilu”', custom: c.text || '„link w profilu”' }[c.mode];
-  return `- ustawione CTA: ${what}\n`;
+  const site = c.mode === 'website' && c.url ? ` Adres ${c.url} to sklep właściciela: jest POPRAWNY, nawet jeśli w danych produktu jest inny link — nigdy nie zgłaszaj go jako niezgodności.` : '';
+  return `- ustawione przez właściciela CTA: ${what}.${site}\n`;
 }
 
 /** Headline of the CTA end screen in the video. */

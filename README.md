@@ -49,8 +49,14 @@ Silniki, wszystkie na Twoich kontach (bez kluczy API):
 | Wartość modelu | Silnik | Logowanie |
 |---|---|---|
 | `anthropic/openai/gpt-…` | ChatGPT przez FCC | konto ChatGPT (OAuth w Admin UI FCC) |
-| `gemini:<model>` np. `gemini:gemini-3.1-pro` | Gemini CLI (`npm install -g @google/gemini-cli`) | tylko klucz `GEMINI_API_KEY` (darmowy z aistudio.google.com); od 18.06.2026 Google nie obsługuje w Gemini CLI kont prywatnych |
+| `gemini:<model>` np. `gemini:gemini-3.8-flash` | Gemini API (bezpośrednio, bez CLI) | klucz `GEMINI_API_KEY` w `.env` (darmowy z aistudio.google.com/apikey; na darmowym działają modele Flash, Pro wymaga płatnego) |
 | `claude:opus` / `claude:sonnet` | Claude Code bez FCC | `claude` → `/login` (subskrypcja Claude) |
+
+### Głos lektora
+
+Kolejność: **ElevenLabs API** (gdy w `.env` jest `ELEVENLABS_API_KEY`) → **Gemini TTS** (gdy jest `GEMINI_API_KEY`;
+naturalny, ekspresyjny polski, głos i styl w Ustawieniach → Głos) → edge-tts → lokalny XTTS. Gemini TTS nie zwraca
+czasów słów: bez faster-whisper napisy są dopasowywane do pauz w nagraniu (ffmpeg silencedetect).
 
 ### Montaż: presety stylu (różne filmy tego samego produktu)
 

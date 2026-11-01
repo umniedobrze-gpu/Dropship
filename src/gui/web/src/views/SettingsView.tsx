@@ -61,6 +61,9 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
       { path: 'tts.voice.edge-tts.voice', label: 'Głos Edge TTS', desc: 'Polskie głosy neuronowe Microsoft.', kind: 'select', options: [['pl-PL-MarekNeural', 'Marek (męski)'], ['pl-PL-ZofiaNeural', 'Zofia (żeński)']] },
       { path: 'tts.voice.edge-tts.rate', label: 'Tempo Edge TTS', desc: 'np. +8% (szybciej) lub -5% (wolniej).', kind: 'text' },
       { path: 'tts.voice.edge-tts.pitch', label: 'Wysokość Edge TTS', desc: 'np. +0Hz, -2Hz.', kind: 'text' },
+      { path: 'tts.voice.gemini-tts.voice', label: 'Głos Gemini TTS', desc: 'Używany, gdy w .env jest GEMINI_API_KEY (czyta przed edge-tts).', kind: 'select', options: [['Puck', 'Puck — męski, pogodny'], ['Fenrir', 'Fenrir — męski, energiczny'], ['Charon', 'Charon — męski, informacyjny'], ['Orus', 'Orus — męski, stanowczy'], ['Kore', 'Kore — żeński, stanowczy'], ['Zephyr', 'Zephyr — żeński, jasny'], ['Leda', 'Leda — żeński, młodzieńczy'], ['Aoede', 'Aoede — żeński, swobodny']] },
+      { path: 'tts.voice.gemini-tts.style', label: 'Gemini TTS: styl mówienia', desc: 'Po angielsku, np. „an energetic, warm Polish TikTok creator, smiling, lively pace”. Puste = taki domyślny.', kind: 'text' },
+      { path: 'tts.voice.gemini-tts.model', label: 'Gemini TTS: model', desc: 'Domyślnie gemini-3.8-flash-tts.', kind: 'select', options: [['gemini-3.8-flash-tts', 'gemini-3.8-flash-tts'], ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-lite-tts (szybszy)'], ['gemini-2.5-flash-preview-tts', 'gemini-2.5-flash-preview-tts']] },
       { path: 'tts.voice.elevenlabs-api.voiceId', label: 'ElevenLabs API: voiceId', desc: 'Tylko dla providera elevenlabs-api (oficjalne API, klucz w .env).', kind: 'text' },
       { path: 'tts.voice.elevenlabs-api.stability', label: 'ElevenLabs: stability', desc: '0–1. Niżej = bardziej ekspresyjnie, wyżej = stabilniej.', kind: 'number', step: 0.05, min: 0, max: 1 },
       { path: 'tts.voice.elevenlabs-api.similarity', label: 'ElevenLabs: similarity', desc: '0–1. Jak mocno trzymać się barwy głosu.', kind: 'number', step: 0.05, min: 0, max: 1 },
@@ -122,15 +125,14 @@ function Input({ spec, value, onChange }: { spec: Spec; value: any; onChange: (v
 }
 
 function ClaudeStatus() {
-  const { data } = useApi<{ claude: { installed: boolean; loggedIn: boolean; authMethod?: string; email?: string | null; subscription?: string | null }; gemini?: { installed: boolean; loggedIn: boolean } }>('/api/engines');
+  const { data } = useApi<{ claude: { installed: boolean; loggedIn: boolean; authMethod?: string; email?: string | null; subscription?: string | null }; gemini?: { installed: boolean; loggedIn: boolean; apiKey?: boolean } }>('/api/engines');
   const c = data?.claude;
   const g = data?.gemini;
   return (
     <>
-    <div className={`mb-2 rounded-xl p-3 text-xs ${g?.loggedIn ? 'bg-emerald-500/10 text-emerald-100' : 'bg-amber-500/10 text-amber-100'}`}>
-      <div className="font-bold">Gemini CLI: {!g ? 'sprawdzam…' : !g.installed ? 'nie zainstalowany' : 'zainstalowany'}</div>
-      {g && !g.installed && <div className="mt-1">Zainstaluj: <code className="font-mono">npm install -g @google/gemini-cli</code>, potem uruchom <code className="font-mono">gemini</code> i wybierz „Sign in with Google”.</div>}
-      <div className="mt-1">Uwaga: od 18.06.2026 Google nie obsługuje w Gemini CLI kont prywatnych (logowanie kontem Google zwraca błąd „migrate to Antigravity”). Gemini działa tu tylko z darmowym kluczem z aistudio.google.com/apikey wpisanym w .env jako <code className="font-mono">GEMINI_API_KEY</code>.</div>
+    <div className={`mb-2 rounded-xl p-3 text-xs ${g?.apiKey ? 'bg-emerald-500/10 text-emerald-100' : 'bg-amber-500/10 text-amber-100'}`}>
+      <div className="font-bold">Gemini API: {!g ? 'sprawdzam…' : g.apiKey ? 'klucz jest (GEMINI_API_KEY)' : 'brak klucza'}</div>
+      {g && !g.apiKey && <div className="mt-1">Darmowy klucz: aistudio.google.com/apikey → dopisz do <code className="font-mono">.env</code> linię <code className="font-mono">GEMINI_API_KEY=…</code> i uruchom panel ponownie. Na darmowym kluczu działają modele Flash (Pro wymaga płatnego).</div>}
     </div>
     <div className={`mb-4 rounded-xl p-3 text-xs ${c?.loggedIn ? 'bg-emerald-500/10 text-emerald-100' : 'bg-amber-500/10 text-amber-100'}`}>
       <div className="font-bold">Claude Code (Twoja subskrypcja): {!c ? 'sprawdzam…' : !c.installed ? 'nie zainstalowany' : c.loggedIn ? `zalogowany${c.subscription ? ` (${c.subscription})` : ''}` : 'NIE zalogowany'}</div>

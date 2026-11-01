@@ -6,13 +6,15 @@ import { paths } from '../core/paths.js';
 import { logger } from '../core/logger.js';
 import { ErrorCode, PipelineError } from '../core/errors.js';
 import { moveNoOverwrite, tmpPathFor, writeFileAtomic } from '../core/fsutil.js';
-import { probe, toMp3 } from '../core/media.js';
+import { probe, toMp3, run, ffmpegPath } from '../core/media.js';
 import { withRetry } from '../core/retry.js';
 import { elevenlabsWeb } from './providers/elevenlabs-web.js';
 import { elevenlabsApi } from './providers/elevenlabs-api.js';
 import { edgeTts } from './providers/edge-tts.js';
 import { localXtts } from './providers/local-xtts.js';
-import { estimate, mapToScript, whisperAlign } from './align.js';
+import { geminiTts } from './providers/gemini-tts.js';
+import { geminiKey } from '../agents/gemini-api.js';
+import { estimate, estimateWithPauses, mapToScript, whisperAlign } from './align.js';
 import { recordUsage } from './usage.js';
 import { TtsError, type ProviderCheck, type SynthesizeResult, type TtsProvider, type VoiceConfig, type VoiceMeta } from './types.js';
 
@@ -23,6 +25,7 @@ const log = logger('tts');
 export const PROVIDERS: Record<string, TtsProvider> = {
   [elevenlabsWeb.id]: elevenlabsWeb,
   [elevenlabsApi.id]: elevenlabsApi,
+  [geminiTts.id]: geminiTts,
   [edgeTts.id]: edgeTts,
   [localXtts.id]: localXtts,
 };
@@ -50,6 +53,15 @@ export interface SynthesizeOptions {
   voiceConfig?: VoiceConfig;
 }
 
+export function providerOrder(): string[] {
+  const cfg = loadConfig().tts;
+  const first: string[] = [];
+  if (process.env.ELEVENLABS_API_KEY?.trim()) first.push('elevenlabs-api');
+  if (geminiKey() && loadConfig().tts.voice?.['gemini-tts']?.enabled !== false) first.push('gemini-tts');
+  const rest = cfg.providers.filter((p) => !first.includes(p) && !(first.length && p === 'elevenlabs-web'));
+  return [...first, ...rest];
+}
+
 /**
  * Common TTS interface: synthesize(text, voiceConfig) → { audioPath, wordTimestamps }.
  * Tries providers in the order of config.tts.providers; recoverable failures fall through
@@ -58,7 +70,8 @@ export interface SynthesizeOptions {
 export async function synthesize(text: string, opts: SynthesizeOptions): Promise<SynthesizeResult> {
   const cfg = loadConfig().tts;
   // With an ElevenLabs API key in .env the official API goes first (best Polish voice), the rest stay as fallback.
-  const order = opts.only ? [opts.only] : process.env.ELEVENLABS_API_KEY?.trim() ? ['elevenlabs-api', ...cfg.providers.filter((p) => p !== 'elevenlabs-api' && p !== 'elevenlabs-web')] : cfg.providers;
+  // API keys in .env put the official APIs first: ElevenLabs, then Gemini TTS; the rest stay as fallback.
+  const order = opts.only ? [opts.only] : providerOrder();
   const jsonPath = opts.outPath.replace(/\.mp3$/i, '.json');
   if (fs.existsSync(opts.outPath) || fs.existsSync(jsonPath)) throw new PipelineError(ErrorCode.TTS_FAILED, `Wynik już istnieje: ${opts.outPath}`, false);
 
@@ -99,7 +112,20 @@ export async function synthesize(text: string, opts: SynthesizeOptions): Promise
         await toMp3(audio, mp3);
         audio = mp3;
       }
-      const durationMs = (await probe(audio)).durationMs;
+      let durationMs = (await probe(audio)).durationMs;
+      // Voice-over longer than the target (scripts.maxSeconds)? Speed it up a little (max 1.25×, pitch kept).
+      const maxMs = (loadConfig().scripts.maxSeconds ?? 30) * 1000;
+      if (durationMs > maxMs + 500) {
+        const factor = Math.min(1.25, durationMs / maxMs);
+        const fast = path.join(workDir, 'tempo.mp3');
+        const r = await run(ffmpegPath(), ['-y', '-loglevel', 'error', '-i', audio, '-filter:a', `atempo=${factor.toFixed(3)}`, '-b:a', '128k', fast]).catch(() => null);
+        if (r?.code === 0 && fs.existsSync(fast)) {
+          log.info(`${id}: nagranie ${(durationMs / 1000).toFixed(1)} s > ${maxMs / 1000} s — przyspieszam ×${factor.toFixed(2)}`);
+          audio = fast;
+          durationMs = (await probe(audio)).durationMs;
+          if (out.words?.length) out.words = out.words.map((w) => ({ ...w, startMs: Math.round(w.startMs / factor), endMs: Math.round(w.endMs / factor) }));
+        }
+      }
       if (durationMs < 1000) throw new TtsError('transient', `Audio za krótkie (${durationMs} ms)`);
 
       let source: VoiceMeta['timestampSource'] = 'native';
@@ -110,9 +136,9 @@ export async function synthesize(text: string, opts: SynthesizeOptions): Promise
           words = mapToScript(text, aligned, durationMs);
           source = 'whisper';
         } else {
-          words = estimate(text, durationMs);
+          words = (await estimateWithPauses(audio, text, durationMs)) ?? estimate(text, durationMs);
           source = 'estimated';
-          log.warn(`${id}: brak timestampów silnika i brak faster-whisper — szacuję proporcjonalnie (napisy mogą lekko odjeżdżać)`);
+          log.info(`${id}: brak timestampów silnika i faster-whisper — napisy dopasowane do pauz w nagraniu`);
         }
       }
 
