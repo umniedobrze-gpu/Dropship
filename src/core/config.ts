@@ -53,7 +53,13 @@ export interface Config {
     width: number; height: number; fps: number; tailMs: number; musicVolume: number; musicDir: string;
     accentColor: string; renderParallel: number;
     /** background music from musicDir (default: off — films without music) */
-    music?: boolean; maxRerenders: number; durationToleranceMs: number; captionStyle?: string;
+    music?: boolean;
+    /** remove overlaid text (subtitles, watermarks) from product clips before editing (default: on, needs GEMINI_API_KEY) */
+    removeText?: boolean;
+    /** inpainting: auto (LaMa if installed, else OpenCV) | lama | telea */
+    textRemovalBackend?: 'auto' | 'lama' | 'telea';
+    /** Gemini model that finds overlaid text (default gemini-3.5-flash) */
+    textDetectModel?: string; maxRerenders: number; durationToleranceMs: number; captionStyle?: string;
   };
   publish: {
     /** false: stop after render, keep the file, nothing gets queued (GUI "Publikuj filmy po renderze"). */

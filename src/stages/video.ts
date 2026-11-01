@@ -17,6 +17,7 @@ import { PRESETS, presetFor, type StylePreset } from '../shared/presets.js';
 import type { VoiceMeta } from '../tts/types.js';
 import { readScript, angleFor } from './scripts.js';
 import { ctaHeadline, ctaFactText } from '../core/cta.js';
+import { cleanProductMedia } from '../media/textClean.js';
 import { voiceMetaPath, voicePath } from './voiceover.js';
 
 const log = logger('etap3:wideo');
@@ -301,6 +302,9 @@ export async function runVideoStage(product: Product, nums: number[]): Promise<n
     log.info('Wszystkie filmy już wyrenderowane — pomijam (wznowienie).');
     return nums;
   }
+
+  // 0) Clips/photos with overlaid text (subtitles, watermarks) → cleaned copies (reused later).
+  product = await cleanProductMedia(product);
 
   // 1) Editing agents in parallel: one agent per video designs its montage.
   log.info(`Projektuję montaż ${todo.length} filmów równolegle (agenci montażu, presety: ${todo.map((n) => presetFor(n).id).join(', ')})`);

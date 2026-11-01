@@ -6,7 +6,7 @@ import { useStore } from '../lib/store';
 import { Badge, Button, Section, Spinner, Toggle } from '../components/ui';
 
 type Kind = 'text' | 'number' | 'bool' | 'select' | 'list' | 'color';
-interface Spec { path: string; label: string; desc: string; kind: Kind; options?: Array<[string, string]>; step?: number; min?: number; max?: number }
+interface Spec { path: string; label: string; desc: string; kind: Kind; /** shown when the key is missing in config.json */ dflt?: unknown; options?: Array<[string, string]>; step?: number; min?: number; max?: number }
 
 const get = (o: AnyConfig, p: string) => p.split('.').reduce<any>((a, k) => a?.[k], o);
 const set = (o: AnyConfig, p: string, v: unknown): AnyConfig => {
@@ -74,6 +74,8 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
     title: 'Wideo', desc: 'Wygląd i parametry renderu.', fields: [
       { path: 'video.captionStyle', label: 'Styl napisów', desc: '„auto” = decyduje agent montażu.', kind: 'select', options: [['auto', 'auto (agent)'], ['pop', 'pop'], ['karaoke', 'karaoke'], ['box', 'box']] },
       { path: 'video.accentColor', label: 'Kolor akcentu', desc: 'Wyróżnione słowa i przycisk CTA.', kind: 'color' },
+      { path: 'video.removeText', label: 'Usuwaj napisy z klipów', desc: 'Przed montażem Gemini wykrywa nałożone napisy, znaki wodne i naklejki na Twoich klipach i zdjęciach, a program je usuwa (odtwarza tło, nie rozmywa). Czysta kopia trafia do media/_bez-napisow/ i jest używana w kolejnych filmach. Wymaga GEMINI_API_KEY i OpenCV w Pythonie.', kind: 'bool', dflt: true },
+      { path: 'video.textRemovalBackend', label: 'Metoda usuwania napisów', desc: 'Najpierw zawsze próba przycięcia (napis przy krawędzi). LaMa: AI dorysowuje tło (wymaga PyTorch, najlepiej z kartą NVIDIA). OpenCV: tylko awaryjnie, na dużych napisach zostawia smugi.', kind: 'select', options: [['auto', 'auto (LaMa, jeśli zainstalowana)'], ['lama', 'LaMa (GPU)'], ['telea', 'OpenCV (bez GPU)']] },
       { path: 'video.music', label: 'Muzyka w tle', desc: 'Wyłączone (domyślnie): filmy bez muzyki, tylko głos. Włączone: każdy film dostaje utwór z assets/music.', kind: 'bool' },
       { path: 'video.musicVolume', label: 'Głośność muzyki', desc: '0–1, muzyka z assets/music ściszona pod głos (domyślnie 0.08).', kind: 'number', step: 0.01, min: 0, max: 1 },
       { path: 'video.tailMs', label: 'Ogon po głosie [ms]', desc: 'Ile filmu po ostatnim słowie (CTA zostaje na ekranie).', kind: 'number', step: 100, min: 0, max: 5000 },
@@ -105,7 +107,7 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
 ];
 
 function Input({ spec, value, onChange }: { spec: Spec; value: any; onChange: (v: unknown) => void }) {
-  if (spec.kind === 'bool') return <Toggle on={!!value} onChange={onChange} />;
+  if (spec.kind === 'bool') return <Toggle on={value === undefined ? !!spec.dflt : !!value} onChange={onChange} />;
   if (spec.kind === 'select')
     return (
       <select className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)}>

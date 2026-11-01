@@ -58,6 +58,18 @@ Kolejność: **ElevenLabs API** (gdy w `.env` jest `ELEVENLABS_API_KEY`) → **G
 naturalny, ekspresyjny polski, głos i styl w Ustawieniach → Głos) → edge-tts → lokalny XTTS. Gemini TTS nie zwraca
 czasów słów: bez faster-whisper napisy są dopasowywane do pauz w nagraniu (ffmpeg silencedetect).
 
+### Usuwanie napisów z klipów
+
+Przed montażem (Ustawienia → Wideo → „Usuwaj napisy z klipów”, domyślnie włączone) każdy klip i zdjęcie produktu
+jest sprawdzany przez Gemini (klatki co ~0,5 s): nałożone napisy, znaki wodne, @nicki, naklejki z tekstem są
+**usuwane przez inpainting** (tło odtworzone z otoczenia — nie blur). Tekst fizycznie na produkcie zostaje.
+Gemini sprawdza wynik, a resztki dostają drugi, szerszy przebieg. Czysta kopia zapisuje się w
+`products/<id>/media/_bez-napisow/` (z `index.json`) i jest używana w kolejnych przebiegach, dopóki oryginał się nie zmieni.
+
+Wymaga `GEMINI_API_KEY` i OpenCV: `python -m pip install -r python/requirements-media.txt`.
+Kolejność metod: **przycięcie** (gdy napis jest tylko przy krawędzi kadru — zero śladów), **LaMa** (AI dorysowuje tło;
+wymaga PyTorch, najlepiej wersji CUDA na karcie NVIDIA; model ~200 MB pobiera się sam), a dopiero w ostateczności OpenCV.
+
 ### Montaż: presety stylu (różne filmy tego samego produktu)
 
 Każdy film produktu dostaje inny preset (`src/shared/presets.ts`): **agresywny**, **storytelling**, **ugc**,

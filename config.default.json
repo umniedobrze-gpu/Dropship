@@ -103,6 +103,8 @@
     "fps": 30,
     "tailMs": 500,
     "music": false,
+    "removeText": true,
+    "textRemovalBackend": "auto",
     "musicVolume": 0.08,
     "musicDir": "assets/music",
     "accentColor": "#FFD400",
