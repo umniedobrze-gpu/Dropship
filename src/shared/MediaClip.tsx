@@ -20,8 +20,17 @@ function motionTransform(motion: Motion, frame: number, total: number, fps: numb
       const s = spring({ frame, fps, config: { damping: 12, stiffness: 180 } });
       return `scale(${1.3 - 0.22 * s + 0.04 * t})`;
     }
+    case 'handheld': {
+      // Natural "phone in hand" movement: slow drift + small irregular sway (deterministic).
+      const sec = frame / fps;
+      const x = Math.sin(sec * 1.7) * 1.1 + Math.sin(sec * 4.3 + 1) * 0.35;
+      const y = Math.cos(sec * 1.3) * 0.9 + Math.sin(sec * 3.7 + 2) * 0.3;
+      const r = Math.sin(sec * 1.1 + 0.5) * 0.6;
+      return `scale(${1.12 + 0.04 * t}) translate(${x}%, ${y}%) rotate(${r}deg)`;
+    }
     default:
-      return `scale(${1.02 + 0.03 * t})`;
+      // "static" (old timelines): still a slow push-in, never a frozen frame.
+      return `scale(${1.02 + 0.06 * t})`;
   }
 }
 
@@ -40,6 +49,18 @@ function transitionStyle(tr: Transition, frame: number): React.CSSProperties {
       return { opacity: p, transform: `scale(${1.35 - 0.35 * p})` };
     case 'whip':
       return { transform: `translateX(${(1 - p) * -110}%)`, filter: `blur(${(1 - p) * 30}px)` };
+    case 'swipe': {
+      // Fast phone-like swipe from the right with a little overshoot.
+      const q = interpolate(frame, [0, TRANSITION_FRAMES * 0.75], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.back(1.4)) });
+      return { transform: `translateX(${(1 - q) * 100}%)`, filter: `blur(${(1 - q) * 12}px)` };
+    }
+    case 'glitch': {
+      // A few frames of jitter, colour split and slices, then clean.
+      if (frame >= TRANSITION_FRAMES) return {};
+      const k = 1 - frame / TRANSITION_FRAMES;
+      const jx = (frame % 2 ? 1 : -1) * 4 * k;
+      return { transform: `translateX(${jx}%) skewX(${(frame % 3) - 1}deg)`, filter: `hue-rotate(${frame * 47}deg) saturate(${1 + 2 * k}) contrast(${1 + 0.6 * k})`, opacity: frame === 0 ? 0.6 : 1 };
+    }
     default:
       return {};
   }

@@ -323,7 +323,7 @@ export function PipelineView() {
                   </div>
                 )}
                 <div className="mt-2 flex flex-wrap gap-x-3 text-[11px] text-ink-400">
-                  {t.video.shots && <span>{t.video.shots} ujęć · {t.video.source === 'agent' ? 'montaż agenta' : 'montaż awaryjny'}</span>}
+                  {t.video.shots && <span>{t.video.shots} ujęć · {t.video.preset ? `${t.video.preset} · ` : ''}{t.video.source === 'agent' ? 'montaż agenta' : 'montaż awaryjny'}</span>}
                   {t.video.status === 'gotowe' && <span className="text-emerald-300">QA ✓ 1080×1920</span>}
                 </div>
                 <AgentMeta a={agentFor(t.video.agentId)} />

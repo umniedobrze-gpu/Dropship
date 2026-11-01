@@ -1,6 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { fontFamily } from './fonts';
+import { SAFE } from './types';
 
 /** End screen: call to action + shop name. Rendered inside a Sequence starting at cta.startMs. */
 export const Cta: React.FC<{ headline: string; sub: string; shopName: string; accent: string }> = ({ headline, sub, shopName, accent }) => {
@@ -12,7 +13,7 @@ export const Cta: React.FC<{ headline: string; sub: string; shopName: string; ac
   return (
     <AbsoluteFill>
       <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.35) 45%, rgba(0,0,0,0) 60%)', opacity: inP }} />
-      <AbsoluteFill style={{ alignItems: 'center', paddingTop: 230, fontFamily, color: '#fff', textAlign: 'center' }}>
+      <AbsoluteFill style={{ alignItems: 'center', paddingTop: SAFE.top + 60, fontFamily, color: '#fff', textAlign: 'center' }}>
         <div style={{ fontSize: 44, fontWeight: 700, letterSpacing: 6, textTransform: 'uppercase', opacity: interpolate(inP, [0, 1], [0, 0.9]) }}>{shopName}</div>
         <div
           style={{
@@ -37,7 +38,7 @@ export const HookTitle: React.FC<{ text: string; accent: string; durationFrames:
   const inP = spring({ frame, fps, config: { damping: 12, stiffness: 200 } });
   const out = interpolate(frame, [durationFrames - 8, durationFrames], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
   return (
-    <AbsoluteFill style={{ alignItems: 'center', paddingTop: 200 }}>
+    <AbsoluteFill style={{ alignItems: 'center', paddingTop: SAFE.top + 30 }}>
       <div
         style={{
           fontFamily, fontWeight: 900, fontSize: 70, textTransform: 'uppercase', color: '#000', background: '#fff', padding: '16px 34px',

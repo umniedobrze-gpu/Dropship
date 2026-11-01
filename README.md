@@ -52,6 +52,18 @@ Silniki, wszystkie na Twoich kontach (bez kluczy API):
 | `gemini:<model>` np. `gemini:gemini-3.1-pro` | Gemini CLI (`npm install -g @google/gemini-cli`) | tylko klucz `GEMINI_API_KEY` (darmowy z aistudio.google.com); od 18.06.2026 Google nie obsługuje w Gemini CLI kont prywatnych |
 | `claude:opus` / `claude:sonnet` | Claude Code bez FCC | `claude` → `/login` (subskrypcja Claude) |
 
+### Montaż: presety stylu (różne filmy tego samego produktu)
+
+Każdy film produktu dostaje inny preset (`src/shared/presets.ts`): **agresywny**, **storytelling**, **ugc**,
+**energiczny**, **minimal** — inny rytm cięć, ruch kamery (m.in. `handheld`), przejścia (m.in. `swipe`, `glitch`),
+styl i pozycja napisów oraz schemat otwarcia. Agent montażu dostaje swój preset, opisy z `media.json` i listę muzyki;
+plan (preset, ujęcia od–do z ruchem i przejściem, wyróżnione słowa, muzyka, uzasadnienie) zapisuje się w
+`output/<produkt>/timeline/timeline_N.json`. Filmy jednego produktu nie zaczynają się od tego samego ujęcia
+i — gdy w `assets/music/` są co najmniej 2–3 utwory — mają różną muzykę.
+
+Strefa bezpieczna: napisy, tytuł i CTA omijają górne 12% i dolne 20% kadru. QA po renderze sprawdza dodatkowo,
+czy pierwsze ujęcie zaczyna się w 0 s i czy obraz nigdzie nie stoi ≥ 4 s (ffmpeg `freezedetect`).
+
 ### Silnik agentów: Free Claude Code (FCC)
 
 Agenci (skrypty, walidator, montaż, opisy) to procesy Claude Code w trybie headless. Rdzeń korzysta z

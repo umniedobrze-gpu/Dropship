@@ -20,7 +20,7 @@ export const ProductVideo: React.FC<VideoProps> = (p) => {
       <Sequence from={ctaFrom} layout="none">
         <Cta headline={p.cta.headline} sub={p.cta.sub} shopName={p.cta.shopName} accent={p.accentColor} />
       </Sequence>
-      <Captions words={p.words} style={p.captionStyle} accent={p.accentColor} emphasis={p.emphasisWords} />
+      <Captions words={p.words} style={p.captionStyle} accent={p.accentColor} emphasis={p.emphasisWords} look={p.caption} />
       <Audio src={staticFile(p.audioSrc)} />
       {p.musicSrc ? <Music src={p.musicSrc} volume={p.musicVolume} /> : null}
     </AbsoluteFill>

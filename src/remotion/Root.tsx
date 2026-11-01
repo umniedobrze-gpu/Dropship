@@ -16,6 +16,7 @@ const defaults: VideoProps = {
   ],
   segments: [],
   captionStyle: 'pop',
+  caption: { style: 'pop', position: 'lower', maxWords: 3, uppercase: true, textColor: '#FFFFFF' },
   accentColor: '#FFD400',
   emphasisWords: [],
   cta: { headline: 'Link w bio', sub: 'Produkt — 79 zł', shopName: 'Sklep', startMs: 4000 },

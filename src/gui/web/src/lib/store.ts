@@ -37,7 +37,7 @@ export interface VideoTile {
   n: number;
   script: { status: AgentStatus; attempt: number; agentId?: string; words?: number; issues?: string[]; viral?: { score: number; rewritten: boolean; rejected?: boolean; best?: boolean } };
   voice: { status: 'czeka' | 'generuje' | 'gotowe' | 'błąd'; provider?: string; durationMs?: number; error?: string };
-  video: { status: 'czeka' | 'montaż' | 'render' | 'gotowe' | 'błąd'; agentId?: string; pct: number; shots?: number; source?: string; path?: string; qa?: Record<string, unknown> };
+  video: { status: 'czeka' | 'montaż' | 'render' | 'gotowe' | 'błąd'; agentId?: string; pct: number; shots?: number; source?: string; preset?: string; music?: string; path?: string; qa?: Record<string, unknown> };
   publish: { planned: string[]; done: string[]; errors: Array<{ platform: string; error: string }>; unpublished?: { reason: string; path: string }; approval?: boolean };
 }
 
@@ -280,7 +280,7 @@ function applyEvent(s: Store, e: Ev, live: boolean): Store {
           break;
         case 'timeline.ready': {
           const t = tile(e.product, e.video);
-          t.video = { ...t.video, shots: e.shots, source: e.source, status: 'render' };
+          t.video = { ...t.video, shots: e.shots, source: e.source, preset: e.preset, music: e.music, status: 'render' };
           break;
         }
         case 'render.progress': {

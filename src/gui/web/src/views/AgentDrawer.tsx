@@ -165,10 +165,14 @@ function Result({ a }: { a: AgentRun }) {
       <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
           <Badge color="#22d3ee">{j.segments.length} ujęć</Badge>
+          {j.preset && <Badge color="#f43f5e">styl: {j.preset}</Badge>}
+          {j.music && <Badge color="#34d399">muzyka: {j.music}</Badge>}
           {j.captionStyle && <Badge color="#a78bfa">napisy: {j.captionStyle}</Badge>}
           {j.hookTitle && <Badge color="#fbbf24">tablica: {j.hookTitle}</Badge>}
           {j.cta?.headline && <Badge color="#fb923c">CTA: {j.cta.headline}</Badge>}
         </div>
+        {j.reason && <div className="rounded-xl border border-white/[0.06] p-3 text-sm text-ink-200">{j.reason}</div>}
+        {Array.isArray(j.emphasisWords) && j.emphasisWords.length > 0 && <div className="text-xs text-ink-400">Wyróżnione słowa: <span className="text-ink-100">{j.emphasisWords.join(', ')}</span></div>}
         <div className="flex h-10 overflow-hidden rounded-xl">
           {j.segments.map((s: any, i: number) => (
             <div key={i} title={`${s.media} · ${s.motion} · ${s.transition}`} className="h-full border-r border-ink-950" style={{ flex: Math.max(1, s.endMs - s.startMs), background: `hsl(${(i * 47) % 360} 70% 55% / .5)` }} />
