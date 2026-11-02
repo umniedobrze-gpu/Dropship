@@ -47,7 +47,41 @@ Dla każdej klatki podaj prostokąty w skali 0–1000 jako [ymin, xmin, ymax, xm
 Odpowiedz tylko JSON-em: {"frames":[{"i":0,"boxes":[[ymin,xmin,ymax,xmax]]}]} — klatka bez nałożonego tekstu ma "boxes": [].`;
 
 /** Sample frames → Gemini → regions in time (normalised boxes). */
+let localMissing = false;
+
+/** Local OCR detector (EasyOCR on the GPU): no API, no daily limits. null = not installed. */
+async function detectLocal(abs: string): Promise<Region[] | null> {
+  if (localMissing) return null;
+  const py = loadConfig().tts.python;
+  const r = await run(py, [path.join(paths.root, 'python', 'detect_text.py'), '--in', abs], { timeoutMs: 20 * 60000, env: { PYTHONIOENCODING: 'utf-8' } });
+  let j: { ok?: boolean; regions?: Region[]; error?: string; missing?: boolean; gpu?: boolean } = {};
+  try {
+    j = JSON.parse(r.stdout.trim().split(/\r?\n/).pop() ?? '{}');
+  } catch {
+    /* below */
+  }
+  if (j.missing || /No module named '(easyocr|torch)'/.test(r.stderr)) {
+    localMissing = true;
+    log.warn(`Lokalne wykrywanie napisów niedostępne (${j.error ?? 'brak EasyOCR'}) — zainstaluj: ${py} -m pip install easyocr`);
+    return null;
+  }
+  if (r.code !== 0 || !j.ok) throw new Error(`lokalne wykrywanie napisów: ${j.error ?? r.stderr.trim().split(/\r?\n/).slice(-3).join(' ')}`);
+  return (j.regions ?? []).map((x) => ({ t0: x.t0, t1: x.t1, box: x.box }));
+}
+
+/** Detector choice (Ustawienia → Wideo): auto = local OCR when installed, else Gemini. */
 async function detect(abs: string, kind: MediaFile['kind'], workDir: string): Promise<Region[]> {
+  const mode = loadConfig().video.textDetector ?? 'auto';
+  if (mode !== 'gemini') {
+    const local = await detectLocal(abs);
+    if (local) return local;
+    if (mode === 'local') throw new Error('wybrano lokalne wykrywanie, a EasyOCR nie jest zainstalowane (python -m pip install easyocr)');
+  }
+  if (!geminiKey()) throw new Error('brak lokalnego wykrywania (EasyOCR) i brak GEMINI_API_KEY');
+  return detectGemini(abs, kind, workDir);
+}
+
+async function detectGemini(abs: string, kind: MediaFile['kind'], workDir: string): Promise<Region[]> {
   // Frames are sampled with OpenCV (the ffmpeg bundled with Remotion lacks the fps filter).
   const py = loadConfig().tts.python;
   const ex = await run(py, [path.join(paths.root, 'python', 'extract_frames.py'), '--in', abs, '--out-dir', workDir, '--step', '0.5', '--max', '60'], { timeoutMs: 300000, env: { PYTHONIOENCODING: 'utf-8' } });
@@ -124,11 +158,7 @@ export async function cleanProductMedia(product: Product): Promise<Product> {
     emit('media.clean', { product: product.id, file: '*', status: 'off', error: 'wyłączone w Ustawieniach' });
     return product;
   }
-  if (!geminiKey()) {
-    log.warn('Usuwanie napisów z klipów pominięte: potrzebny GEMINI_API_KEY (Ustawienia → Klucze w .env)');
-    emit('media.clean', { product: product.id, file: '*', status: 'failed', error: 'brak GEMINI_API_KEY (Ustawienia → Klucze w .env)' });
-    return product;
-  }
+
   const dir = path.join(product.mediaDir, CLEAN_DIR);
   fs.mkdirSync(dir, { recursive: true });
   const indexFile = path.join(dir, INDEX);

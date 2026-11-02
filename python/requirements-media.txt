@@ -1,7 +1,8 @@
 # Usuwanie napisów z klipów (Ustawienia → Wideo → Usuwaj napisy z klipów)
 opencv-python
 numpy
-# AI-inpainting LaMa (dorysowuje tło zamiast rozmazywać). Z kartą NVIDIA zainstaluj wersję CUDA:
+# Lokalne wykrywanie napisów (bez limitów API; korzysta z karty graficznej, jeśli PyTorch ma CUDA)
+easyocr
+# PyTorch (dla EasyOCR i LaMa). Z kartą NVIDIA zainstaluj najpierw wersję CUDA:
 #   python -m pip install torch --index-url https://download.pytorch.org/whl/cu124
-# bez karty: python -m pip install torch
-# Model (~200 MB) pobiera się sam przy pierwszym użyciu do %USERPROFILE%\.cache\dropship\big-lama.pt
+# Model LaMa (~200 MB) i modele EasyOCR pobierają się same przy pierwszym użyciu.

@@ -60,6 +60,8 @@ export interface Config {
     removeText?: boolean;
     /** inpainting: auto (LaMa if installed, else OpenCV) | lama | telea */
     textRemovalBackend?: 'auto' | 'lama' | 'telea';
+    /** who finds overlaid text: auto (local EasyOCR when installed, else Gemini) | local | gemini */
+    textDetector?: 'auto' | 'local' | 'gemini';
     /** Gemini model that finds overlaid text (default gemini-3.5-flash) */
     textDetectModel?: string; maxRerenders: number; durationToleranceMs: number; captionStyle?: string;
   };
