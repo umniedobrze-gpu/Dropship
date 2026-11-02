@@ -78,6 +78,8 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
       { path: 'video.removeText', label: 'Usuwaj napisy z klipów', desc: 'Przed montażem program wykrywa nałożone napisy, znaki wodne i naklejki na Twoich klipach i zdjęciach, a program je usuwa (odtwarza tło, nie rozmywa). Czysta kopia trafia do media/_bez-napisow/ i jest używana w kolejnych filmach. Wymaga Pythona z pakietami z python/requirements-media.txt.', kind: 'bool', dflt: true },
       { path: 'video.textDetector', label: 'Wykrywanie napisów', desc: 'Lokalnie (EasyOCR na Twojej karcie): bez limitów i bez internetu. Gemini: dokładniej odróżnia napisy od tekstu na produkcie, ale darmowy klucz ma dzienny limit.', kind: 'select', options: [['auto', 'auto (lokalnie, jeśli zainstalowane)'], ['local', 'lokalnie (EasyOCR)'], ['gemini', 'Gemini API']] },
       { path: 'video.textRemovalBackend', label: 'Metoda usuwania napisów', desc: 'Najpierw zawsze próba przycięcia (napis przy krawędzi). LaMa: AI dorysowuje tło (wymaga PyTorch, najlepiej z kartą NVIDIA). OpenCV: tylko awaryjnie, na dużych napisach zostawia smugi.', kind: 'select', options: [['auto', 'auto (LaMa, jeśli zainstalowana)'], ['lama', 'LaMa (GPU)'], ['telea', 'OpenCV (bez GPU)']] },
+      { path: 'video.voiceSpeed', label: 'Tempo lektora (domyślne)', desc: 'Agent montażu przyspiesza nagranie lektora od tej wartości (np. 1.1 = 10% szybciej), dopasowując do stylu filmu. Wysokość głosu się nie zmienia; napisy i cięcia przesuwają się razem z głosem.', kind: 'number', step: 0.05, min: 1, max: 1.3, dflt: 1.1 },
+      { path: 'video.voiceSpeedMax', label: 'Tempo lektora (maksymalne)', desc: 'Górna granica dla agenta. Dodatkowo program nie przekracza ok. 18 znaków/s, żeby mowa nie była nienaturalna.', kind: 'number', step: 0.05, min: 1, max: 1.5, dflt: 1.2 },
       { path: 'video.music', label: 'Muzyka w tle', desc: 'Wyłączone (domyślnie): filmy bez muzyki, tylko głos. Włączone: każdy film dostaje utwór z assets/music.', kind: 'bool' },
       { path: 'video.musicVolume', label: 'Głośność muzyki', desc: '0–1, muzyka z assets/music ściszona pod głos (domyślnie 0.08).', kind: 'number', step: 0.01, min: 0, max: 1 },
       { path: 'video.tailMs', label: 'Ogon po głosie [ms]', desc: 'Ile filmu po ostatnim słowie (CTA zostaje na ekranie).', kind: 'number', step: 100, min: 0, max: 5000 },
@@ -117,7 +119,7 @@ function Input({ spec, value, onChange }: { spec: Spec; value: any; onChange: (v
         {value !== undefined && !spec.options!.some(([v]) => v === value) && <option value={value}>{value} (własny)</option>}
       </select>
     );
-  if (spec.kind === 'number') return <input type="number" className="input font-mono" step={spec.step ?? 1} min={spec.min} max={spec.max} value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))} />;
+  if (spec.kind === 'number') return <input type="number" className="input font-mono" step={spec.step ?? 1} min={spec.min} max={spec.max} placeholder={spec.dflt !== undefined ? String(spec.dflt) : undefined} value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))} />;
   if (spec.kind === 'color')
     return (
       <div className="flex gap-2">

@@ -56,6 +56,9 @@ export interface Config {
     accentColor: string; renderParallel: number;
     /** background music from musicDir (default: off — films without music) */
     music?: boolean;
+    /** voice-over tempo the editor starts from (default 1.1) and its upper limit (default 1.2) */
+    voiceSpeed?: number;
+    voiceSpeedMax?: number;
     /** remove overlaid text (subtitles, watermarks) from product clips before editing (default: on, needs GEMINI_API_KEY) */
     removeText?: boolean;
     /** inpainting: auto (LaMa if installed, else OpenCV) | lama | telea */

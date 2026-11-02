@@ -8,7 +8,7 @@ import { emit } from '../core/events.js';
 import { errInfo } from '../core/errors.js';
 import { readJson, writeJsonAtomic, tmpPathFor, moveNoOverwrite } from '../core/fsutil.js';
 import { pool } from '../core/retry.js';
-import { probe } from '../core/media.js';
+import { probe, run, ffmpegPath } from '../core/media.js';
 import { productBrief, type MediaFile, type Product } from '../core/product.js';
 import { runAgent, loadPrompt } from '../agents/runner.js';
 import { prepareBundle, renderVideo, qaVideo, assertQa, listMusic, detectFreezes } from '../render/render.js';
@@ -34,6 +34,7 @@ interface AgentTimeline {
   hookTitle?: string;
   music?: string;
   reason?: string;
+  voiceSpeed?: number;
   cta?: { headline?: string; sub?: string; startMs?: number };
 }
 
@@ -42,6 +43,8 @@ export interface MontagePlan {
   preset: string;
   presetLabel: string;
   music?: string;
+  /** voice-over tempo chosen by the editor (1 = original) */
+  voiceSpeed?: number;
   reason?: string;
   emphasisWords: string[];
   shots: Array<{ plik: string; od_ms: number; do_ms: number; ruch: Motion; przejscie: Transition }>;
@@ -159,7 +162,7 @@ export function qaTimeline(segments: Segment[], totalMs: number): string[] {
   return p;
 }
 
-async function designTimeline(product: Product, n: number, voice: VoiceMeta, musicTracks: string[]): Promise<{ props: TimelineProps; source: 'agent' | 'fallback'; plan: MontagePlan; music?: string }> {
+async function designTimeline(product: Product, n: number, voice: VoiceMeta, musicTracks: string[]): Promise<{ props: TimelineProps; source: 'agent' | 'fallback'; plan: MontagePlan; music?: string; speed: number }> {
   const cfg = loadConfig();
   const script = readScript(product.id, n);
   const preset = presetFor(n);
@@ -203,6 +206,7 @@ async function designTimeline(product: Product, n: number, voice: VoiceMeta, mus
         captionStyle: preset.caption.style, ctaStartMs: ctaDefault,
         music: musicTracks.length ? musicTracks.map((t) => `- ${t}`).join('\n') : '(muzyka wyłączona — film bez muzyki, pomiń pole music)',
         ctaHeadline: ctaHeadline() ?? '(dowolny, maks. 4 słowa)',
+        voiceSpeed: String(cfg.video.voiceSpeed ?? 1.1), voiceSpeedMax: String(cfg.video.voiceSpeedMax ?? 1.2),
       }),
     });
     raw = r.data;
@@ -211,29 +215,47 @@ async function designTimeline(product: Product, n: number, voice: VoiceMeta, mus
     source = 'fallback';
   }
 
-  let segments = normalizeTimeline(raw, product.media, voice.words, total, preset, landscape);
+  // Voice-over tempo chosen by the editor (default video.voiceSpeed, 1.0–video.voiceSpeedMax), capped so
+  // speech never gets unnaturally fast (≤ ~18 characters/s incl. an earlier TTS speed-up).
+  const cfgSpeed = Number(cfg.video.voiceSpeed ?? 1.1);
+  const maxSpeed = Math.max(1, Number(cfg.video.voiceSpeedMax ?? 1.2));
+  const wanted = Number.isFinite(Number(raw.voiceSpeed)) && Number(raw.voiceSpeed) > 0 ? Number(raw.voiceSpeed) : cfgSpeed;
+  const naturalCap = Math.max(1, (18 * total) / 1000 / Math.max(1, script.tekst.replace(/\s+/g, ' ').length));
+  const speed = Math.round(Math.min(maxSpeed, naturalCap, Math.max(1, wanted)) * 100) / 100;
+  // Everything the agent planned on the original audio is rescaled to the faster voice.
+  const sc = (ms: number) => Math.round(ms / speed);
+  const words = speed === 1 ? voice.words : voice.words.map((w) => ({ ...w, startMs: sc(w.startMs), endMs: sc(w.endMs) }));
+  const T = sc(total);
+  const endS = T + cfg.video.tailMs;
+  const ctaDefaultS = Math.max(Math.round(T * 0.6), endS - 2200);
+  if (speed !== 1) {
+    raw.segments = raw.segments?.map((x) => ({ ...x, startMs: sc(Number(x.startMs)), endMs: sc(Number(x.endMs)) }));
+    if (raw.cta?.startMs) raw.cta.startMs = sc(Number(raw.cta.startMs));
+  }
+
+  let segments = normalizeTimeline(raw, product.media, words, T, preset, landscape);
   if (!segments || segments.length < 3) {
     if (source === 'agent') log.warn(`Film ${n}: timeline agenta nieużywalny — montaż awaryjny`);
-    segments = fallbackTimeline(product.media, voice.words, total, preset);
+    segments = fallbackTimeline(product.media, words, T, preset);
     source = 'fallback';
   }
   segments = segments.map((s) => (s.kind === 'video' && clipMs.has(s.src) ? { ...s, mediaDurationMs: clipMs.get(s.src) } : s));
 
   // Honesty: on-screen texts may only contain numbers from the product data or the script.
   const factSource = `${productBrief(product)} ${script.tekst} ${cfg.shopName} ${ctaFactText()}`;
-  const scriptWords = new Set(voice.words.map((w) => normWord(w.word)));
+  const scriptWords = new Set(words.map((w) => normWord(w.word)));
   const emphasisWords = [...new Set((raw.emphasisWords ?? []).filter((w) => typeof w === 'string' && scriptWords.has(normWord(w))))].slice(0, 6);
   const hookTitle = typeof raw.hookTitle === 'string' && raw.hookTitle.trim().split(/\s+/).length <= 6 && onlyKnownNumbers(raw.hookTitle, factSource) ? raw.hookTitle.trim() : undefined;
   const ctaSubRaw = raw.cta?.sub && onlyKnownNumbers(raw.cta.sub, factSource) ? raw.cta.sub : `${product.name} — ${product.price}`;
-  const ctaStart = raw.cta?.startMs && raw.cta.startMs >= endMs - 3000 && raw.cta.startMs <= endMs - 1800 ? raw.cta.startMs : ctaDefault;
+  const ctaStart = raw.cta?.startMs && raw.cta.startMs >= endS - 3000 && raw.cta.startMs <= endS - 1800 ? raw.cta.startMs : ctaDefaultS;
   const music = typeof raw.music === 'string' && musicTracks.includes(path.basename(raw.music)) ? path.basename(raw.music) : musicTracks.length ? musicTracks[(n - 1) % musicTracks.length] : undefined;
 
   const captionStyle = cfg.video.captionStyle && cfg.video.captionStyle !== 'auto' ? pickEnum(cfg.video.captionStyle, CAPTION_STYLES, preset.caption.style) : preset.caption.style;
   const props: TimelineProps = {
-    durationMs: total,
+    durationMs: T,
     tailMs: cfg.video.tailMs,
     musicVolume: cfg.video.musicVolume,
-    words: voice.words,
+    words: words,
     segments,
     preset: preset.id,
     captionStyle,
@@ -253,11 +275,12 @@ async function designTimeline(product: Product, n: number, voice: VoiceMeta, mus
     preset: preset.id,
     presetLabel: preset.label,
     music,
+    voiceSpeed: speed,
     reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 300) : source === 'fallback' ? 'Montaż awaryjny (agent nie dał planu).' : undefined,
     emphasisWords,
     shots: segments.map((s) => ({ plik: path.basename(s.src), od_ms: s.startMs, do_ms: s.endMs, ruch: s.motion, przejscie: s.transition })),
   };
-  return { source, props, plan, music };
+  return { source, props, plan, music, speed };
 }
 
 /**
@@ -310,36 +333,56 @@ export async function runVideoStage(product: Product, nums: number[]): Promise<n
   log.info(`Projektuję montaż ${todo.length} filmów równolegle (agenci montażu, presety: ${todo.map((n) => presetFor(n).id).join(', ')})`);
   // Background music only when switched on (Ustawienia → Wideo → Muzyka w tle).
   const tracks = cfg.video.music ? listMusic() : [];
-  type Design = { n: number; source: string; props: TimelineProps; plan?: MontagePlan; music?: string; cached: boolean };
+  type Design = { n: number; source: string; props: TimelineProps; plan?: MontagePlan; music?: string; speed: number; cached: boolean };
   const designs = await pool(todo, cfg.agents.parallel, async (n): Promise<Design> => {
     const tlFile = timelinePath(product.id, n);
     if (fs.existsSync(tlFile)) {
-      const t = readJson<{ source: string; props: TimelineProps; plan?: MontagePlan; music?: string }>(tlFile);
-      return { n, source: t.source, props: t.props, plan: t.plan, music: t.music ?? (tracks.length ? tracks[(n - 1) % tracks.length] : undefined), cached: true };
+      const t = readJson<{ source: string; props: TimelineProps; plan?: MontagePlan; music?: string; voiceSpeed?: number }>(tlFile);
+      return { n, source: t.source, props: t.props, plan: t.plan, music: t.music ?? (tracks.length ? tracks[(n - 1) % tracks.length] : undefined), speed: t.voiceSpeed ?? 1, cached: true };
     }
     const voice = readJson<VoiceMeta>(voiceMetaPath(product.id, n));
     const d = await designTimeline(product, n, voice, tracks);
-    return { n, source: d.source, props: d.props, plan: d.plan, music: d.music, cached: false };
+    return { n, source: d.source, props: d.props, plan: d.plan, music: d.music, speed: d.speed, cached: false };
   });
 
   // Make the films of this product differ (opening shot, music), then save the plans.
   const ok = designs.filter((d): d is PromiseFulfilledResult<Design> => d.status === 'fulfilled').map((d) => d.value);
   diversify(product, ok, tracks);
   for (const d of ok.filter((x) => !x.cached)) {
-    writeJsonAtomic(timelinePath(product.id, d.n), { source: d.source, angle: angleFor(d.n).name, preset: d.props.preset, music: d.music, plan: d.plan, props: d.props });
+    writeJsonAtomic(timelinePath(product.id, d.n), { source: d.source, angle: angleFor(d.n).name, preset: d.props.preset, music: d.music, voiceSpeed: d.speed, plan: d.plan, props: d.props });
     emit('timeline.ready', { product: product.id, video: d.n, source: d.source, shots: d.props.segments.length, preset: d.plan?.presetLabel, music: d.music });
-    log.ok(`Film ${d.n}: montaż gotowy (${d.props.segments.length} ujęć, styl: ${d.plan?.presetLabel}, muzyka: ${d.music ?? 'brak'}, źródło: ${d.source})${d.plan?.reason ? ` — ${d.plan.reason}` : ''}`);
+    log.ok(`Film ${d.n}: montaż gotowy (${d.props.segments.length} ujęć, styl: ${d.plan?.presetLabel}, lektor ×${d.speed}, muzyka: ${d.music ?? 'brak'}, źródło: ${d.source})${d.plan?.reason ? ` — ${d.plan.reason}` : ''}`);
   }
 
   // 2) Bundle once, render with limited parallelism, QA each file, re-render failures (max N).
-  const { serveUrl } = await prepareBundle(product, todo.map((n) => voicePath(product.id, n)));
+  // Faster voice-over (tempo chosen by the editor): ffmpeg atempo keeps the pitch; one file per tempo.
+  const audioFor = new Map<number, string>();
+  for (const d of ok) {
+    const src = voicePath(product.id, d.n);
+    if (!d.speed || d.speed === 1) {
+      audioFor.set(d.n, src);
+      continue;
+    }
+    // always rebuilt from the current voice-over (a new script must never reuse an old fast copy)
+    const fast = src.replace(/\.mp3$/, `.x${d.speed.toFixed(2)}.mp3`);
+    {
+      const r = await run(ffmpegPath(), ['-y', '-loglevel', 'error', '-i', src, '-filter:a', `atempo=${d.speed}`, '-b:a', '160k', fast]);
+      if (r.code !== 0) {
+        log.warn(`Film ${d.n}: nie udało się przyspieszyć lektora (${r.stderr.slice(-160)}) — oryginalne tempo`);
+        audioFor.set(d.n, src);
+        continue;
+      }
+    }
+    audioFor.set(d.n, fast);
+  }
+  const { serveUrl } = await prepareBundle(product, todo.map((n) => audioFor.get(n) ?? voicePath(product.id, n)));
   await pool(todo, cfg.video.renderParallel, async (n, i) => {
     const d = designs[i];
     if (d.status === 'rejected') {
       await state.step(product.id, n, 'video', { status: 'failed', error: errInfo(d.reason) });
       return;
     }
-    const props: VideoProps = { ...d.value.props, audioSrc: `audio/voice_${n}.mp3`, musicSrc: d.value.music && tracks.includes(d.value.music) ? `music/${d.value.music}` : undefined };
+    const props: VideoProps = { ...d.value.props, audioSrc: `audio/${path.basename(audioFor.get(n) ?? voicePath(product.id, n))}`, musicSrc: d.value.music && tracks.includes(d.value.music) ? `music/${d.value.music}` : undefined };
     const target = videoPath(product.id, n);
     const expected = props.durationMs + props.tailMs;
     for (let attempt = 0; attempt <= cfg.video.maxRerenders; attempt++) {

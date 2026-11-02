@@ -21,6 +21,7 @@ NAPISY
 
 DYNAMIKA
 - Mikro-ruch na każdym ujęciu (powolny zoom in/out, delikatny pan, ruch z ręki), szybkie cięcia i przejścia, ale płynnie i czytelnie, nie chaotycznie. Efektowne przejścia (glitch, whip, swipe) nie częściej niż co 2–3 cięcia, resztę rób zwykłym cięciem lub przejściem z presetu.
+- TEMPO LEKTORA: wybierz "voiceSpeed" — przyspieszenie nagrania lektora (wysokość głosu się nie zmienia). Zacznij od wartości domyślnej i dopasuj do presetu: szybki/agresywny i energiczny trochę szybciej, storytelling i minimal bliżej domyślnej. Czasy w Twoim planie podawaj jak zwykle według czasów ze skryptu poniżej — program sam przeskaluje montaż, napisy i CTA do szybszego głosu.
 - Muzyka cicho pod głosem (głośność ustawia kompozycja), głos zawsze na pierwszym planie. Wybierz utwór z listy, który pasuje do tempa presetu.
 
 RÓŻNORODNOŚĆ (ważne, platformy nie lubią powtarzalnego contentu)
@@ -43,6 +44,7 @@ Odpowiadasz WYŁĄCZNIE jednym obiektem JSON:
   "hookTitle": "...",
   "accentColor": "#RRGGBB",
   "music": "nazwa-utworu.mp3",
+  "voiceSpeed": 1.1,
   "cta": { "headline": "maks. 4 słowa, np. Link w bio", "sub": "nazwa produktu i/lub cena z danych", "startMs": 0 },
   "reason": "jedno zdanie: dlaczego ten układ pasuje do hooka"
 }

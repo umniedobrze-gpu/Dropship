@@ -103,6 +103,8 @@
     "fps": 30,
     "tailMs": 500,
     "music": false,
+    "voiceSpeed": 1.1,
+    "voiceSpeedMax": 1.2,
     "removeText": true,
     "textRemovalBackend": "auto",
     "musicVolume": 0.08,

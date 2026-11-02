@@ -168,6 +168,7 @@ function Result({ a }: { a: AgentRun }) {
           <Badge color="#22d3ee">{j.segments.length} ujęć</Badge>
           {j.preset && <Badge color="#f43f5e">styl: {j.preset}</Badge>}
           {j.music && <Badge color="#34d399">muzyka: {j.music}</Badge>}
+          {j.voiceSpeed && <Badge color="#60a5fa">lektor ×{j.voiceSpeed}</Badge>}
           {j.captionStyle && <Badge color="#a78bfa">napisy: {j.captionStyle}</Badge>}
           {j.hookTitle && <Badge color="#fbbf24">tablica: {j.hookTitle}</Badge>}
           {j.cta?.headline && <Badge color="#fb923c">CTA: {j.cta.headline}</Badge>}

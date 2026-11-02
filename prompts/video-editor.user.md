@@ -9,6 +9,7 @@ TWÓJ PRESET STYLU: {{preset}} ({{presetLabel}})
 - napisy: {{captionStyle}} (ustawia kompozycja)
 - OTWARCIE tego filmu: {{opening}}
 Ekran CTA zaczyna się ok. {{ctaStartMs}} ms (ok. 2 s do końca). Napis na przycisku CTA: {{ctaHeadline}}
+Tempo lektora (voiceSpeed): domyślnie {{voiceSpeed}}, dozwolone 1.0–{{voiceSpeedMax}}.
 
 PRODUKT
 {{product}}
