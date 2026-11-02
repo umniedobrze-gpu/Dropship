@@ -36,7 +36,7 @@ export async function runVoiceStage(product: Product, nums: number[]): Promise<n
       emit('voice.start', { product: product.id, video: n });
       const r = await synthesize(script.tekst, { outPath: mp3, voiceByProvider: voiceOverride(script.glos) });
       if (script.glos) log.info(`Film ${n}: głos wybrany przez autora — ${script.glos.name} (${script.glos.gender})${script.glos.powod ? `: ${script.glos.powod}` : ''}`);
-      emit('voice.done', { product: product.id, video: n, provider: r.meta.provider, voice: script.glos && r.meta.provider === script.glos.provider ? script.glos.name : r.meta.voice, durationMs: r.meta.durationMs, timestampSource: r.meta.timestampSource });
+      emit('voice.done', { product: product.id, video: n, skipped: (r.skipped ?? []).filter((x) => !x.startsWith('elevenlabs-web')), provider: r.meta.provider, voice: script.glos && r.meta.provider === script.glos.provider ? script.glos.name : r.meta.voice, durationMs: r.meta.durationMs, timestampSource: r.meta.timestampSource });
       await state.step(product.id, n, 'voice', { status: 'done', path: mp3, provider: r.meta.provider, durationMs: r.meta.durationMs, error: undefined });
     } catch (e) {
       const info = errInfo(e);

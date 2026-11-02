@@ -283,6 +283,10 @@ function applyEvent(s: Store, e: Ev, live: boolean): Store {
           break;
         case 'voice.done':
           tile(e.product, e.video).voice = { status: 'gotowe', provider: e.voice ? `${e.provider} · ${e.voice}` : e.provider, durationMs: e.durationMs };
+          if (live && e.skipped?.length && !s.mediaClean['__voiceWarned']) {
+            pendingToasts.push({ kind: 'info', title: `Głos: użyto ${e.provider}, bo poprzedni nie zadziałał`, body: String(e.skipped[0]).slice(0, 240) });
+            patch.mediaClean = { ...(patch.mediaClean ?? s.mediaClean), __voiceWarned: { status: 'info' } };
+          }
           break;
         case 'voice.error':
           tile(e.product, e.video).voice = { status: 'błąd', error: e.error };

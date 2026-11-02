@@ -155,7 +155,7 @@ export async function synthesize(text: string, opts: SynthesizeOptions): Promise
       writeFileAtomic(jsonPath, JSON.stringify(meta, null, 2));
       await recordUsage(out.account ? `${id}:${out.account}` : id, { ok: true, characters: text.length, audioMs: durationMs });
       log.ok(`${path.basename(opts.outPath)} ← ${id} (${(durationMs / 1000).toFixed(1)} s, timestampy: ${source})`);
-      return { audioPath: opts.outPath, wordTimestamps: words, meta };
+      return { audioPath: opts.outPath, wordTimestamps: words, meta, skipped: [...failures] };
     } catch (e) {
       const err = e instanceof TtsError ? e : new TtsError('transient', (e as Error).message);
       await recordUsage(id, { ok: false, characters: text.length, error: `${err.kind}: ${err.message}` });

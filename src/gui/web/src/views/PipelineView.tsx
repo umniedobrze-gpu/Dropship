@@ -448,7 +448,7 @@ export type { AgentStatus };
 /** Status of the burned-in text removal (shown in stage 3). */
 function MediaCleanBelt() {
   const mc = useStore((s) => s.mediaClean);
-  const entries = Object.entries(mc);
+  const entries = Object.entries(mc).filter(([f]) => !f.startsWith('__'));
   if (!entries.length) return null;
   const global = mc['*'];
   const files = entries.filter(([f]) => f !== '*');

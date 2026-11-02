@@ -25,6 +25,8 @@ export interface SynthesizeResult {
   audioPath: string;
   wordTimestamps: WordTimestamp[];
   meta: VoiceMeta;
+  /** providers tried before the one that worked, with the reason they were skipped */
+  skipped?: string[];
 }
 
 export type TtsFailureKind = 'auth' | 'quota' | 'unavailable' | 'config' | 'transient';
