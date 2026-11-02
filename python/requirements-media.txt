@@ -1,8 +1,12 @@
 # Usuwanie napisów z klipów (Ustawienia → Wideo → Usuwaj napisy z klipów)
+#
+# UWAGA (karta NVIDIA): ten plik NIE instaluje PyTorcha, bo pip wziąłby wersję tylko na procesor
+# i nadpisał wersję z CUDA. Kolejność:
+#   1) python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+#   2) python -m pip install -r python/requirements-media.txt
+# Gdy PyTorch już się podmienił (torch.cuda.is_available() == False), przywróć CUDA:
+#   python -m pip install --force-reinstall --no-deps torch torchvision --index-url https://download.pytorch.org/whl/cu124
 opencv-python
 numpy
-# Lokalne wykrywanie napisów (bez limitów API; korzysta z karty graficznej, jeśli PyTorch ma CUDA)
+# lokalne wykrywanie napisów (bez limitów API); --no-deps nie jest potrzebne, bo torch jest już zainstalowany
 easyocr
-# PyTorch (dla EasyOCR i LaMa). Z kartą NVIDIA zainstaluj najpierw wersję CUDA:
-#   python -m pip install torch --index-url https://download.pytorch.org/whl/cu124
-# Model LaMa (~200 MB) i modele EasyOCR pobierają się same przy pierwszym użyciu.
