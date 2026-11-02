@@ -390,6 +390,11 @@ app.get<{ Params: { '*': string } }>('/files/output/*', async (req, reply) => {
   const abs = insideAllowed(path.join(paths.output, decodeURIComponent(req.params['*'])), [paths.output]);
   return abs ? sendFile(req, reply, abs) : reply.code(403).send({ error: 'Poza folderem output' });
 });
+/** Open an output/product file in the browser by its absolute path (only inside the project folders). */
+app.get<{ Querystring: { p?: string } }>('/files/by-path', async (req, reply) => {
+  const abs = insideAllowed(String(req.query.p ?? ''));
+  return abs && fs.existsSync(abs) && fs.statSync(abs).isFile() ? sendFile(req, reply, abs) : reply.code(404).send({ error: 'Nie ma takiego pliku' });
+});
 app.get<{ Params: { id: string; file: string } }>('/files/media/:id/:file', async (req, reply) => {
   const dir = mediaDirOf(req.params.id);
   return sendFile(req, reply, path.join(dir, path.basename(req.params.file)));
