@@ -177,6 +177,7 @@ export function SettingsView() {
         <Section title={<span className="flex items-center gap-2"><KeyRound size={16} />Klucze w .env</span>} desc="Tylko status: ustawione / brak. Wartości nigdy nie trafiają do przeglądarki.">
           {!env.data?.exists && <div className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Brak pliku .env — wklej klucz poniżej, a panel sam go utworzy.</div>}
           <KeyForm keys={env.data?.keys.map((k) => k.key) ?? []} onSaved={() => env.reload()} />
+          <KeyCheck />
           <div className="space-y-3">
             {groups.map((g) => (
               <div key={g}>
@@ -266,6 +267,32 @@ function KeyForm({ keys, onSaved }: { keys: string[]; onSaved: () => void }) {
           setBusy(false);
         }
       }}>Zapisz</Button>
+    </div>
+  );
+}
+
+/** Button: test the keys against ElevenLabs and Google right now and show the exact reason. */
+function KeyCheck() {
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ eleven: { ok: boolean; message: string }; gemini: { ok: boolean; message: string }; files: { env: boolean; envLocal: boolean } } | null>(null);
+  return (
+    <div className="mb-4">
+      <Button size="sm" icon={busy ? <Spinner /> : <CheckCircle2 size={14} />} disabled={busy} onClick={async () => {
+        setBusy(true);
+        try {
+          setRes(await api.get('/api/keys/check'));
+        } finally {
+          setBusy(false);
+        }
+      }}>Sprawdź klucze (ElevenLabs, Gemini)</Button>
+      {res && (
+        <div className="mt-2 space-y-1.5 text-xs">
+          {([['ElevenLabs', res.eleven], ['Gemini', res.gemini]] as const).map(([n, r]) => (
+            <div key={n} className={`rounded-lg px-3 py-2 ${r.ok ? 'bg-emerald-500/10 text-emerald-200' : 'bg-rose-500/10 text-rose-200'}`}><b>{n}:</b> {r.message}</div>
+          ))}
+          <div className="text-ink-400">Pliki: .env {res.files.env ? 'jest' : 'brak'}{res.files.envLocal ? ' · .env.local jest (też czytany)' : ''}</div>
+        </div>
+      )}
     </div>
   );
 }

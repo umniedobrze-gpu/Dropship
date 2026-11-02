@@ -9,3 +9,5 @@ out/
 *.tmp
 __pycache__/
 src/gui/web/dist/
+# Local secrets written by `elevenlabs onboard`
+/.env.local

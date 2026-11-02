@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './env.js';
 import fs from 'node:fs';
 import { paths } from './paths.js';
 import { ErrorCode, PipelineError } from './errors.js';

@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
-import dotenv from 'dotenv';
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import fastifyMultipart from '@fastify/multipart';
@@ -21,7 +20,8 @@ import { productRoutes, mediaDirOf } from './products.js';
 import { sendFile } from './files.js';
 import { insideAllowed, mask, openInExplorer } from './util.js';
 import { resolveGemini } from '../../agents/runner.js';
-import { listElevenVoices } from '../../tts/providers/elevenlabs-api.js';
+import { readEnvFiles } from '../../core/env.js';
+import { listElevenVoices, elevenDiagnose } from '../../tts/providers/elevenlabs-api.js';
 
 const PORT = Number(process.env.GUI_PORT || 4000);
 const HOST = '127.0.0.1';
@@ -278,9 +278,9 @@ const ENV_KEYS = [
 ];
 app.get('/api/env', async () => {
   const envFile = path.join(paths.root, '.env');
-  const parsed = fs.existsSync(envFile) ? dotenv.parse(fs.readFileSync(envFile)) : {};
+  const parsed = readEnvFiles();
   return {
-    exists: fs.existsSync(envFile),
+    exists: fs.existsSync(envFile) || fs.existsSync(path.join(paths.root, '.env.local')),
     keys: ENV_KEYS.map((k) => ({ ...k, set: !!parsed[k.key]?.trim() })),
     elevenlabsTail: mask(parsed.ELEVENLABS_API_KEY),
   };
@@ -307,6 +307,16 @@ app.put<{ Body: { key: string; value: string } }>('/api/env', async (req, reply)
   if (i >= 0) lines[i] = line;
   else lines.push(line);
   writeFileAtomic(envFile, lines.join('\n').replace(/\n*$/, '\n'));
+  // .env.local (written by some tools) wins over .env on start — keep it in sync so the new key sticks.
+  const local = path.join(paths.root, '.env.local');
+  if (fs.existsSync(local)) {
+    const ll = fs.readFileSync(local, 'utf8').split(/\r?\n/);
+    const k = ll.findIndex((l) => re.test(l));
+    if (k >= 0) {
+      ll[k] = line;
+      writeFileAtomic(local, ll.join('\n').replace(/\n*$/, '\n'));
+    }
+  }
   if (value) process.env[key] = value;
   else delete process.env[key];
   return { ok: true, set: !!value };
@@ -325,6 +335,25 @@ app.get('/api/engines', async () => {
   } catch {
     return { claude: { installed: true, loggedIn: /logged in/i.test(r.stdout) && !/not logged/i.test(r.stdout) }, gemini };
   }
+});
+
+/** Live check of the API keys: does each one actually work, and if not — why. */
+app.get('/api/keys/check', async () => {
+  const eleven = await elevenDiagnose();
+  let gemini: { keyPresent: boolean; ok: boolean; message: string };
+  const gk = process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
+  if (!gk) gemini = { keyPresent: false, ok: false, message: 'Brak GEMINI_API_KEY (Ustawienia → Klucze w .env)' };
+  else {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=5', { headers: { 'x-goog-api-key': gk } });
+      const t = await r.text();
+      gemini = r.ok ? { keyPresent: true, ok: true, message: `Klucz działa (…${gk.slice(-4)}).` } : { keyPresent: true, ok: false, message: `Google odrzuca klucz (HTTP ${r.status}): ${t.slice(0, 160)}` };
+    } catch (e) {
+      gemini = { keyPresent: true, ok: false, message: `Brak połączenia z Google: ${(e as Error).message}` };
+    }
+  }
+  const local = fs.existsSync(path.join(paths.root, '.env.local'));
+  return { eleven: { ...eleven, ok: eleven.keyPresent && eleven.keyValid }, gemini, files: { env: fs.existsSync(path.join(paths.root, '.env')), envLocal: local } };
 });
 
 /** Voices of the user's ElevenLabs account (needs ELEVENLABS_API_KEY). */
@@ -349,8 +378,7 @@ app.get('/api/tts', async () => {
     }),
   );
   const usage = readJson<Record<string, unknown>>(path.join(paths.logs, 'tts-usage.json'), {});
-  const envFile = path.join(paths.root, '.env');
-  const parsed = fs.existsSync(envFile) ? dotenv.parse(fs.readFileSync(envFile)) : {};
+  const parsed = readEnvFiles();
   const audio: Array<{ product: string; file: string; url: string; meta: unknown }> = [];
   if (fs.existsSync(paths.output))
     for (const product of fs.readdirSync(paths.output)) {
