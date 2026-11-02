@@ -58,6 +58,14 @@ Kolejność: **ElevenLabs API** (gdy w `.env` jest `ELEVENLABS_API_KEY`) → **G
 naturalny, ekspresyjny polski, głos i styl w Ustawieniach → Głos) → edge-tts → lokalny XTTS. Gemini TTS nie zwraca
 czasów słów: bez faster-whisper napisy są dopasowywane do pauz w nagraniu (ffmpeg silencedetect).
 
+### Autor wybiera głos lektora
+
+Każdy autor skryptu na koniec wybiera głos pasujący do swojego tekstu (Ustawienia → Skrypty → „Autor wybiera głos
+lektora”, domyślnie wł.): z głosów konta ElevenLabs, gdy jest `ELEVENLABS_API_KEY` (dodaj polskie głosy z Voice
+Library do „My Voices”), inaczej z głosów Gemini TTS. Płeć głosu musi zgadzać się z formami 1. osoby w tekście.
+Gdy dwa filmy produktu wybiorą ten sam głos, kolejny dostaje inny głos tej samej płci. Wybór (z uzasadnieniem)
+zapisuje się w `script_N.json` → `glos`.
+
 ### Usuwanie napisów z klipów
 
 Przed montażem (Ustawienia → Wideo → „Usuwaj napisy z klipów”, domyślnie włączone) każdy klip i zdjęcie produktu

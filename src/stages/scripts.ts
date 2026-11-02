@@ -11,6 +11,7 @@ import { pool } from '../core/retry.js';
 import { productBrief, type Product } from '../core/product.js';
 import { runAgent, loadPrompt } from '../agents/runner.js';
 import { ctaScriptInstruction, ctaValidatorNote, ctaFactText } from '../core/cta.js';
+import { voiceCatalog, voiceInstruction, resolveChoice, type ChosenVoice } from '../tts/voiceCatalog.js';
 
 const log = logger('etap1:skrypty');
 
@@ -20,6 +21,8 @@ export interface ScriptFile {
   tekst: string;
   liczba_slow: number;
   liczba_znakow?: number;
+  /** voice-over voice picked by the writer */
+  glos?: ChosenVoice;
   szacowany_czas_s: number;
   kat_narracji: string;
   kat_id: string;
@@ -29,7 +32,7 @@ export interface ScriptFile {
   viral?: { ocena: number; przepisany: boolean; mocne_strony?: string[]; slabe_strony?: string[]; oryginal?: { hook: string; tekst: string; liczba_slow: number; szacowany_czas_s: number }; odrzucona_wersja?: { tekst: string; problemy: string[] } };
 }
 
-interface WriterOut { hook: string; tekst: string; ocena_produktu?: unknown }
+interface WriterOut { hook: string; tekst: string; ocena_produktu?: unknown; glos?: unknown }
 interface ViralOut {
   oceny: Array<{ numer: number; ocena: number; mocne_strony?: string[]; slabe_strony?: string[]; nowy_hook?: string; nowy_tekst?: string }>;
   najlepszy?: number;
@@ -125,18 +128,21 @@ const blocking = (r: { issues: string[]; hard: string[] }) => (loadConfig().scri
 
 async function writeOne(product: Product, n: number): Promise<ScriptFile> {
   const cfg = loadConfig();
+  const catalog = await voiceCatalog();
   const angle = angleFor(n);
   const brief = productBrief(product);
   const system =
     loadPrompt('script-writer.system.md', { ...lengthLimits(), minWords: lengthLimits().minChars, maxWords: lengthLimits().maxChars }) +
     lengthInstruction() +
     '\n\nNAZWA PRODUKTU: jeśli nazwa handlowa jest niezręczna do odmiany (np. „Lampka księżyc 3D”), nie odmieniaj jej na siłę — opisz produkt naturalnie, np. „lampka w kształcie księżyca”.\n' +
-    ctaScriptInstruction();
+    ctaScriptInstruction() +
+    (catalog ? voiceInstruction(catalog) : '');
 
   let revision = '';
   let last = { issues: [] as string[], hard: [] as string[] };
   let writer: WriterOut | null = null;
   let rewrites = 0;
+  let lastGlos: unknown;
 
   for (let attempt = 0; attempt <= cfg.scripts.maxRewrites; attempt++) {
     await state.step(product.id, n, 'script', { status: 'running', attempts: attempt + 1 });
@@ -147,10 +153,11 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
       name: `writer-${product.id}-${n}-a${attempt}`,
       systemPrompt: system,
       prompt: loadPrompt('script-writer.user.md', { product: brief, angleName: angle.name, angleHook: angle.hook, shopName: cfg.shopName, revision }),
-      schema: { type: 'object', required: ['hook', 'tekst'], properties: { hook: { type: 'string' }, tekst: { type: 'string' }, ocena_produktu: { type: 'object' } } },
+      schema: { type: 'object', required: ['hook', 'tekst'], properties: { hook: { type: 'string' }, tekst: { type: 'string' }, ocena_produktu: { type: 'object' }, glos: { type: 'object' } } },
     });
     writer = r.data;
     if (!writer?.tekst || !writer?.hook) throw new PipelineError(ErrorCode.AGENT_OUTPUT, `Skrypt ${n}: brak pól hook/tekst`);
+    if (writer.glos) lastGlos = writer.glos;
     writer.tekst = writer.tekst.trim();
 
     // The 6th, lightweight agent: naturalness, no visual directions, no invented facts.
@@ -188,6 +195,7 @@ async function writeOne(product: Product, n: number): Promise<ScriptFile> {
     kat_narracji: angle.name,
     kat_id: angle.id,
     ocena_produktu: writer!.ocena_produktu,
+    glos: resolveChoice(catalog, writer!.glos ?? lastGlos),
     walidacja: { poprawki: rewrites, uwagi: last.issues },
   };
 }
@@ -219,6 +227,7 @@ export async function runScriptsStage(product: Product, nums: number[]): Promise
       throw e;
     }
   });
+  await diversifyVoices(product, todo);
   // A fatal agent problem (no login, missing binary) affects all agents: surface it once.
   const fatal = results.find((r) => r.status === 'rejected' && r.reason instanceof PipelineError && r.reason.code === ErrorCode.AGENT_SPAWN);
   if (fatal && fatal.status === 'rejected') throw fatal.reason;
@@ -260,7 +269,7 @@ export async function runViralEditor(product: Product, nums: number[]): Promise<
   }
 
   const list = scripts
-    .map((s) => `--- SKRYPT ${s.numer} · kąt: ${s.kat_narracji}${pending.includes(s) ? '' : ' (już oceniony, nie przepisuj)'} ---\n${s.tekst}`)
+    .map((s) => `--- SKRYPT ${s.numer} · kąt: ${s.kat_narracji}${s.glos ? ` · lektor: ${s.glos.name} (${s.glos.gender}) — przy przepisywaniu zachowaj formy 1. osoby zgodne z tą płcią` : ''}${pending.includes(s) ? '' : ' (już oceniony, nie przepisuj)'} ---\n${s.tekst}`)
     .join('\n\n');
   emit('viral.start', { product: product.id, videos: pending.map((s) => s.numer) });
   log.info(`Redaktor viralowy ocenia ${scripts.length} skryptów (przepisuje oceny < ${minScore})`);
@@ -340,6 +349,35 @@ export async function invalidateAfterScript(productId: string, n: number) {
   }
   const v = state.video(productId, n);
   if (files.length || v.voice.status !== 'pending' || v.video.status !== 'pending') await state.resetFrom(productId, n, 'voice');
+}
+
+/**
+ * Films of one product should not all sound the same: when a writer picked a voice another film
+ * already uses, switch to an unused voice of the same gender (grammar in the text stays correct).
+ */
+export async function diversifyVoices(product: Product, written: number[]) {
+  const catalog = await voiceCatalog();
+  if (!catalog) return;
+  const dir = path.dirname(scriptPath(product.id, 1));
+  const all = fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => Number(f.match(/^script_(\d+)\.json$/)?.[1])).filter((n) => n > 0).sort((a, b) => a - b) : [];
+  const used = new Set<string>();
+  for (const n of all.filter((x) => !written.includes(x))) {
+    const g = readScript(product.id, n).glos;
+    if (g) used.add(g.id);
+  }
+  for (const n of all.filter((x) => written.includes(x))) {
+    const s = readScript(product.id, n);
+    if (!s.glos) continue;
+    if (used.has(s.glos.id)) {
+      const alt = catalog.voices.find((v) => !used.has(v.id) && v.gender === s.glos!.gender);
+      if (alt) {
+        log.info(`Film ${n}: głos ${s.glos.name} ma już inny film — biorę ${alt.name} (${alt.gender}), żeby filmy się różniły`);
+        s.glos = { ...s.glos, id: alt.id, name: alt.name, powod: `${s.glos.powod ?? ''} (zamiana na ${alt.name}: inny film używa ${s.glos.name})`.trim() };
+        writeJsonAtomic(scriptPath(product.id, n), s);
+      }
+    }
+    used.add(s.glos.id);
+  }
 }
 
 export const readScript = (p: string, n: number) => readJson<ScriptFile>(scriptPath(p, n));

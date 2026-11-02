@@ -51,6 +51,8 @@ export interface SynthesizeOptions {
   /** Restrict to a single provider (used by tts:test). */
   only?: string;
   voiceConfig?: VoiceConfig;
+  /** voice chosen per provider (e.g. by the script writer); merged over config for that provider only */
+  voiceByProvider?: Record<string, VoiceConfig>;
 }
 
 export function providerOrder(): string[] {
@@ -95,7 +97,7 @@ export async function synthesize(text: string, opts: SynthesizeOptions): Promise
       continue;
     }
 
-    const vc = voiceConfigFor(id, opts.voiceConfig);
+    const vc = voiceConfigFor(id, { ...(opts.voiceConfig ?? {}), ...(opts.voiceByProvider?.[id] ?? {}) });
     const workDir = path.join(paths.cache, 'tts', `${id}-${crypto.randomBytes(5).toString('hex')}`);
     fs.mkdirSync(workDir, { recursive: true });
     try {

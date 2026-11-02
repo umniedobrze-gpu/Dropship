@@ -51,6 +51,7 @@ const SECTIONS: Array<{ title: string; desc: string; fields: Spec[] }> = [
       { path: 'scripts.cta.keyword', label: 'CTA: słowo do komentarza', desc: 'Dla „Napisz komentarz”: słowo, które widz ma wpisać, np. LAMPA.', kind: 'text' },
       { path: 'scripts.cta.url', label: 'CTA: adres strony', desc: 'Dla „Wejdź na stronę”, np. luviastore.pl.', kind: 'text' },
       { path: 'scripts.cta.text', label: 'CTA: własny tekst', desc: 'Dla „Własny tekst”: zdanie, w którego duchu agent kończy skrypt.', kind: 'text' },
+      { path: 'scripts.agentPicksVoice', label: 'Autor wybiera głos lektora', desc: 'Każdy autor na koniec wybiera głos pasujący do swojego skryptu: z głosów konta ElevenLabs (gdy jest klucz), inaczej z głosów Gemini. Wyłączone: zawsze głos z Ustawień → Głos.', kind: 'bool', dflt: true },
       { path: 'scripts.strictValidation', label: 'Surowa walidacja', desc: 'Wyłączone (zalecane): po ostatniej poprawce blokują tylko twarde błędy (zmyślone liczby, angielski, opisy scen, długość); uwagi walidatora zostają zapisane, a film powstaje. Włączone: każda uwaga walidatora kasuje film.', kind: 'bool' },
       { path: 'scripts.viral.enabled', label: 'Redaktor viralowy', desc: 'Po walidacji ocenia wszystkie skrypty produktu (1–10) i przepisuje słabe. Nowa wersja przechodzi tę samą walidację, inaczej zostaje oryginał.', kind: 'bool' },
       { path: 'scripts.viral.minScore', label: 'Próg przepisania', desc: 'Skrypty z oceną poniżej tej wartości są przepisywane.', kind: 'number', min: 1, max: 10 },

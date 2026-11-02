@@ -92,6 +92,7 @@ function Result({ a }: { a: AgentRun }) {
         <div className="flex flex-wrap items-center gap-2">
           <Badge color="#a78bfa">{j.tekst.replace(/\s+/g, ' ').trim().length} znaków · {w} słów</Badge>
           <Badge color="#34d399">~{Math.round(j.tekst.replace(/\s+/g, ' ').trim().length / 16)} s czytania</Badge>
+          {j.glos?.id && <Badge color="#f472b6">głos: {j.glos.id}</Badge>}
           <Button size="sm" icon={<Copy size={13} />} className="ml-auto" onClick={() => copy(j.tekst)}>Kopiuj tekst lektora</Button>
         </div>
         <div className="rounded-2xl border border-writer/25 bg-gradient-to-b from-violet-500/[0.08] to-transparent p-6">

@@ -273,7 +273,7 @@ function applyEvent(s: Store, e: Ev, live: boolean): Store {
           tile(e.product, e.video).voice = { status: 'generuje' };
           break;
         case 'voice.done':
-          tile(e.product, e.video).voice = { status: 'gotowe', provider: e.provider, durationMs: e.durationMs };
+          tile(e.product, e.video).voice = { status: 'gotowe', provider: e.voice ? `${e.provider} · ${e.voice}` : e.provider, durationMs: e.durationMs };
           break;
         case 'voice.error':
           tile(e.product, e.video).voice = { status: 'błąd', error: e.error };

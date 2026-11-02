@@ -36,6 +36,8 @@ export interface Config {
     viral?: { enabled: boolean; minScore: number };
     /** true: any note of the LLM validator blocks a script after the last attempt (default: only hard checks block). */
     strictValidation?: boolean;
+    /** writers pick the voice-over voice for their script (default: on) */
+    agentPicksVoice?: boolean;
     /** call to action used in scripts, CTA screen and descriptions */
     cta?: import('./cta.js').CtaConfig;
   };
