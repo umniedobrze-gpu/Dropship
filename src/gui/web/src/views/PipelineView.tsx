@@ -463,7 +463,7 @@ function MediaCleanBelt() {
         <div className={global.status === 'failed' ? 'text-rose-300' : 'text-ink-400'}>{global.status === 'off' ? 'usuwanie wyłączone' : global.error}</div>
       ) : (
         <div className="text-ink-400">
-          {busy ? `${busy[1].status === 'checking' ? 'sprawdzam' : 'usuwam z'} ${busy[0]}… · ` : ''}
+          {busy ? `${busy[1].status === 'checking' ? 'sprawdzam' : 'usuwam napisy'} ${busy[1].pos ?? ''} (${busy[0].length > 24 ? busy[0].slice(0, 22) + '…' : busy[0]}) · ` : ''}
           {cleaned} wyczyszczonych · {clean} bez napisów{failed.length ? ` · ${failed.length} błąd` : ''}
         </div>
       )}

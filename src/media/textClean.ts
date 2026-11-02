@@ -136,7 +136,9 @@ export async function cleanProductMedia(product: Product): Promise<Product> {
   const work = path.join(paths.cache, 'text-clean', product.id);
 
   const media: MediaFile[] = [];
-  for (const m of product.media) {
+  const total = product.media.length;
+  for (const [idx, m] of product.media.entries()) {
+    const pos = `${idx + 1}/${total}`;
     const s = sig(m.abs);
     const prev = index[m.file];
     const cleanOut = path.join(dir, m.kind === 'video' ? `${path.parse(m.file).name}.mp4` : m.file);
@@ -154,7 +156,7 @@ export async function cleanProductMedia(product: Product): Promise<Product> {
     const wd = path.join(work, crypto.randomBytes(4).toString('hex'));
     fs.mkdirSync(wd, { recursive: true });
     try {
-      emit('media.clean', { product: product.id, file: m.file, status: 'checking' });
+      emit('media.clean', { product: product.id, file: m.file, status: 'checking', pos });
       const regions = await detect(m.abs, m.kind, wd);
       if (!regions.length) {
         index[m.file] = { sig: s, status: 'clean', regions: 0, checkedAt: new Date().toISOString() };
@@ -164,7 +166,7 @@ export async function cleanProductMedia(product: Product): Promise<Product> {
         continue;
       }
       log.info(`${m.file}: wykryto nałożony tekst (${regions.length} obszarów) — usuwam`);
-      emit('media.clean', { product: product.id, file: m.file, status: 'removing', regions: regions.length });
+      emit('media.clean', { product: product.id, file: m.file, status: 'removing', regions: regions.length, pos });
       const tmpOut = cleanOut.replace(/(\.\w+)$/, '.tmp$1');
       let { backend } = await inpaint(m.abs, regions, tmpOut, 0.012, wd);
 
