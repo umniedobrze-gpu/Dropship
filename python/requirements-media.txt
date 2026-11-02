@@ -10,3 +10,5 @@ opencv-python
 numpy
 # lokalne wykrywanie napisów (bez limitów API); --no-deps nie jest potrzebne, bo torch jest już zainstalowany
 easyocr
+# certyfikaty systemu Windows przy pobieraniu modeli (gdy antywirus/sieć podmienia HTTPS)
+truststore

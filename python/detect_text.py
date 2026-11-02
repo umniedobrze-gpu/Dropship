@@ -21,6 +21,11 @@ import warnings
 
 warnings.filterwarnings("ignore")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ssl_fix import use_system_certificates  # noqa: E402
+
+use_system_certificates()
+
 import cv2  # noqa: E402
 
 IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".bmp")
