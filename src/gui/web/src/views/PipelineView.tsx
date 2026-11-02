@@ -310,6 +310,7 @@ export function PipelineView() {
             ))}
           </StageCard>
           <StageCard n="Etap 3" title="Montaż i render" subtitle="5 workerów Remotion + QA ffprobe" icon={<Clapperboard size={18} />} color="#22d3ee" state={st.stages.video}>
+            <MediaCleanBelt />
             {tiles.length === 0 && <EmptyTiles />}
             {tiles.map((t, i) => (
               <Tile key={t.product + t.n} color={t.video.status === 'render' ? '#60a5fa' : '#22d3ee'} active={t.video.status === 'montaż' || t.video.status === 'render'} onClick={t.video.agentId ? () => st.select(t.video.agentId!) : undefined} delay={i * 0.04}>
@@ -443,3 +444,30 @@ function Summary({ s }: { s: { rows: Array<Record<string, unknown>>; failures: s
 
 export { StatusPill, Brain };
 export type { AgentStatus };
+
+/** Status of the burned-in text removal (shown in stage 3). */
+function MediaCleanBelt() {
+  const mc = useStore((s) => s.mediaClean);
+  const entries = Object.entries(mc);
+  if (!entries.length) return null;
+  const global = mc['*'];
+  const files = entries.filter(([f]) => f !== '*');
+  const cleaned = files.filter(([, v]) => v.status === 'cleaned').length;
+  const clean = files.filter(([, v]) => v.status === 'clean').length;
+  const failed = files.filter(([, v]) => v.status === 'failed');
+  const busy = files.find(([, v]) => v.status === 'checking' || v.status === 'removing');
+  return (
+    <div className={`mb-2 rounded-xl border px-3 py-2 text-xs ${global?.status === 'failed' || failed.length ? 'border-rose-400/30 bg-rose-500/[0.07]' : 'border-white/[0.06] bg-white/[0.02]'}`}>
+      <div className="font-semibold">Napisy na klipach</div>
+      {global ? (
+        <div className={global.status === 'failed' ? 'text-rose-300' : 'text-ink-400'}>{global.status === 'off' ? 'usuwanie wyłączone' : global.error}</div>
+      ) : (
+        <div className="text-ink-400">
+          {busy ? `${busy[1].status === 'checking' ? 'sprawdzam' : 'usuwam z'} ${busy[0]}… · ` : ''}
+          {cleaned} wyczyszczonych · {clean} bez napisów{failed.length ? ` · ${failed.length} błąd` : ''}
+        </div>
+      )}
+      {failed.map(([f, v]) => <div key={f} className="mt-1 text-rose-300" title={v.error}>{f}: {String(v.error ?? '').slice(0, 140)}</div>)}
+    </div>
+  );
+}

@@ -76,6 +76,8 @@ interface Store {
   stages: Record<string, 'idle' | 'active' | 'done'>;
   logs: LogLine[];
   summary: { rows: Array<Record<string, unknown>>; failures: string[] } | null;
+  /** burned-in text removal per media file of the current run */
+  mediaClean: Record<string, { status: string; error?: string; backend?: string; residual?: number; cached?: boolean }>;
   toasts: Toast[];
   activity: string;
   selectedAgent: string | null;
@@ -110,6 +112,7 @@ export const useStore = create<Store>((set, get) => ({
   stages: {},
   logs: [],
   summary: null,
+  mediaClean: {},
   toasts: [],
   activity: 'Gotowy',
   selectedAgent: null,
@@ -120,7 +123,7 @@ export const useStore = create<Store>((set, get) => ({
     setTimeout(() => get().dismiss(id), t.kind === 'error' ? 9000 : 5000);
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
-  reset: () => set({ agents: {}, tiles: {}, stages: {}, logs: [], summary: null, products: [], videos: [] }),
+  reset: () => set({ agents: {}, tiles: {}, stages: {}, logs: [], summary: null, mediaClean: {}, products: [], videos: [] }),
 
   // Many events (thousands of streamed tokens) are folded into ONE state update, so React renders
   // once per batch instead of once per token — that is what kept the panel responsive.
@@ -147,7 +150,7 @@ function applyEvent(s: Store, e: Ev, live: boolean): Store {
 
       switch (e.type) {
         case 'gui.run.started':
-          return { ...s, running: true, runStartedAt: e.t, runArgs: e.args, agents: {}, tiles: {}, stages: {}, logs: [], summary: null, activity: 'Start przebiegu' };
+          return { ...s, running: true, runStartedAt: e.t, runArgs: e.args, agents: {}, tiles: {}, stages: {}, logs: [], summary: null, mediaClean: {}, activity: 'Start przebiegu' };
         case 'gui.run.exited':
           if (live) {
             if (e.stopped) pendingToasts.push({ kind: 'info', title: 'Przebieg zatrzymany', body: 'Postęp jest zapisany — WZNÓW kontynuuje.' });
@@ -250,6 +253,12 @@ function applyEvent(s: Store, e: Ev, live: boolean): Store {
           const t = tile(e.product, e.video);
           t.script = { ...t.script, status: 'błąd', issues: e.issues };
           if (live) pendingToasts.push({ kind: 'error', title: `Skrypt ${e.video} odrzucony po wszystkich poprawkach`, body: e.issues?.[0] });
+          break;
+        }
+        case 'media.clean': {
+          patch.mediaClean = { ...s.mediaClean, [e.file]: { status: e.status, error: e.error, backend: e.backend, residual: e.residual, cached: e.cached } };
+          if (e.status === 'checking' || e.status === 'removing') patch.activity = `Napisy: ${e.status === 'checking' ? 'sprawdzam' : 'usuwam z'} ${e.file}`;
+          if (live && e.status === 'failed') pendingToasts.push({ kind: 'error', title: e.file === '*' ? 'Usuwanie napisów nie działa' : `Nie usunięto napisów: ${e.file}`, body: String(e.error ?? '').slice(0, 220) });
           break;
         }
         case 'video.status': {

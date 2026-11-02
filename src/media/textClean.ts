@@ -93,7 +93,11 @@ async function inpaint(abs: string, regions: Region[], out: string, pad: number,
   const cfg = loadConfig();
   const regFile = path.join(workDir, `regions-${crypto.randomBytes(3).toString('hex')}.json`);
   fs.writeFileSync(regFile, JSON.stringify({ regions }));
-  const r = await run(cfg.tts.python, [path.join(paths.root, 'python', 'remove_text.py'), '--in', abs, '--regions', regFile, '--out', out, '--backend', cfg.video.textRemovalBackend ?? 'auto', '--pad', String(pad)], { timeoutMs: 30 * 60000 });
+  const r = await run(cfg.tts.python, [path.join(paths.root, 'python', 'remove_text.py'), '--in', abs, '--regions', regFile, '--out', out, '--backend', cfg.video.textRemovalBackend ?? 'auto', '--pad', String(pad)], {
+    timeoutMs: 30 * 60000,
+    // the Python helper needs the same ffmpeg the pipeline uses (on Windows often only the one bundled with Remotion)
+    env: { FFMPEG_PATH: ffmpegPath(), PYTHONIOENCODING: 'utf-8' },
+  });
   const last = r.stdout.trim().split(/\r?\n/).pop() ?? '';
   let res: { ok?: boolean; method?: string; device?: string; error?: string } = {};
   try {
@@ -117,9 +121,13 @@ async function inpaint(abs: string, regions: Region[], out: string, pad: number,
  */
 export async function cleanProductMedia(product: Product): Promise<Product> {
   const cfg = loadConfig();
-  if (cfg.video.removeText === false) return product;
+  if (cfg.video.removeText === false) {
+    emit('media.clean', { product: product.id, file: '*', status: 'off', error: 'wyłączone w Ustawieniach' });
+    return product;
+  }
   if (!geminiKey()) {
     log.warn('Usuwanie napisów z klipów pominięte: potrzebny GEMINI_API_KEY (Ustawienia → Klucze w .env)');
+    emit('media.clean', { product: product.id, file: '*', status: 'failed', error: 'brak GEMINI_API_KEY (Ustawienia → Klucze w .env)' });
     return product;
   }
   const dir = path.join(product.mediaDir, CLEAN_DIR);
@@ -135,6 +143,7 @@ export async function cleanProductMedia(product: Product): Promise<Product> {
     const cleanOut = path.join(dir, m.kind === 'video' ? `${path.parse(m.file).name}.mp4` : m.file);
     // Reuse earlier results while the original did not change.
     if (prev?.sig === s && prev.status !== 'failed') {
+      emit('media.clean', { product: product.id, file: m.file, status: prev.status === 'cleaned' ? 'cleaned' : prev.status, cached: true, backend: prev.backend });
       media.push(prev.status === 'cleaned' && prev.out && fs.existsSync(path.join(dir, prev.out)) ? { ...m, abs: path.join(dir, prev.out) } : m);
       continue;
     }
@@ -151,6 +160,7 @@ export async function cleanProductMedia(product: Product): Promise<Product> {
       if (!regions.length) {
         index[m.file] = { sig: s, status: 'clean', regions: 0, checkedAt: new Date().toISOString() };
         log.info(`${m.file}: bez nałożonych napisów`);
+        emit('media.clean', { product: product.id, file: m.file, status: 'clean' });
         media.push(m);
         continue;
       }

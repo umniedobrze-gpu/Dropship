@@ -22,9 +22,9 @@ function findBin(name: 'ffmpeg' | 'ffprobe'): string {
 export const ffmpegPath = () => findBin('ffmpeg');
 export const ffprobePath = () => findBin('ffprobe');
 
-export function run(cmd: string, args: string[], opts: { cwd?: string; timeoutMs?: number } = {}): Promise<{ code: number; stdout: string; stderr: string }> {
+export function run(cmd: string, args: string[], opts: { cwd?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv } = {}): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd: opts.cwd, windowsHide: true });
+    const child = spawn(cmd, args, { cwd: opts.cwd, windowsHide: true, env: opts.env ? { ...process.env, ...opts.env } : process.env });
     let stdout = '';
     let stderr = '';
     const timer = opts.timeoutMs ? setTimeout(() => child.kill(), opts.timeoutMs) : null;
