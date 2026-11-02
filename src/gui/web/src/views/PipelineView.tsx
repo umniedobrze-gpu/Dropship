@@ -467,7 +467,8 @@ function MediaCleanBelt() {
           {cleaned} wyczyszczonych · {clean} bez napisów{failed.length ? ` · ${failed.length} błąd` : ''}
         </div>
       )}
-      {failed.map(([f, v]) => <div key={f} className="mt-1 text-rose-300" title={v.error}>{f}: {String(v.error ?? '').slice(0, 140)}</div>)}
+      {failed.slice(0, 3).map(([f, v]) => <div key={f} className="mt-1 truncate text-rose-300" title={`${f}: ${v.error}`}>{f.length > 28 ? f.slice(0, 26) + '…' : f}: {String(v.error ?? '').slice(0, 120)}</div>)}
+      {failed.length > 3 && <div className="mt-1 text-rose-300/80">+{failed.length - 3} więcej (pełne powody w zakładce Logi)</div>}
     </div>
   );
 }

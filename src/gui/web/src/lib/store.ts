@@ -255,10 +255,17 @@ function applyEvent(s: Store, e: Ev, live: boolean): Store {
           if (live) pendingToasts.push({ kind: 'error', title: `Skrypt ${e.video} odrzucony po wszystkich poprawkach`, body: e.issues?.[0] });
           break;
         }
+        case 'voice.engine':
+          patch.activity = `Głos: ${(e.order ?? [])[0] ?? '?'}`;
+          if (live) pendingToasts.push({ kind: 'info', title: `Lektor: ${(e.order ?? [])[0] ?? '?'}`, body: e.reason || `Kolejność: ${(e.order ?? []).join(' → ')}` });
+          break;
         case 'media.clean': {
           patch.mediaClean = { ...s.mediaClean, [e.file]: { status: e.status, error: e.error, backend: e.backend, residual: e.residual, cached: e.cached } };
           if (e.status === 'checking' || e.status === 'removing') patch.activity = `Napisy: ${e.status === 'checking' ? 'sprawdzam' : 'usuwam z'} ${e.file}`;
-          if (live && e.status === 'failed') pendingToasts.push({ kind: 'error', title: e.file === '*' ? 'Usuwanie napisów nie działa' : `Nie usunięto napisów: ${e.file}`, body: String(e.error ?? '').slice(0, 220) });
+          if (live && e.status === 'failed' && !s.mediaClean['__cleanWarned']) {
+            pendingToasts.push({ kind: 'error', title: e.file === '*' ? 'Usuwanie napisów nie działa' : 'Nie udało się usunąć napisów', body: String(e.error ?? '').slice(0, 220) });
+            patch.mediaClean = { ...patch.mediaClean, __cleanWarned: { status: 'info' } };
+          }
           break;
         }
         case 'video.status': {

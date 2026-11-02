@@ -5,7 +5,7 @@ import { logger } from '../core/logger.js';
 import { emit } from '../core/events.js';
 import { errInfo } from '../core/errors.js';
 import type { Product } from '../core/product.js';
-import { synthesize } from '../tts/index.js';
+import { synthesize, providerOrder } from '../tts/index.js';
 import { readScript } from './scripts.js';
 import { voiceOverride } from '../tts/voiceCatalog.js';
 
@@ -16,6 +16,12 @@ export const voiceMetaPath = (p: string, n: number) => paths.out(p, 'audio', `vo
 
 /** Sequential on purpose: free TTS endpoints and a single GPU do not like parallel load. */
 export async function runVoiceStage(product: Product, nums: number[]): Promise<number[]> {
+  // Say up front which voice engine reads and why ElevenLabs is (not) used.
+  const order = providerOrder();
+  const elevenKey = !!process.env.ELEVENLABS_API_KEY?.trim();
+  const why = elevenKey ? '' : 'ElevenLabs nieaktywny: brak ELEVENLABS_API_KEY w .env (Ustawienia → Klucze w .env)';
+  log.info(`Kolejność głosów: ${order.filter((p) => p !== 'elevenlabs-web').join(' → ')}${why ? ` — ${why}` : ''}`);
+  emit('voice.engine', { product: product.id, order: order.filter((p) => p !== 'elevenlabs-web'), elevenKey, reason: why });
   for (const n of nums) {
     const v = state.video(product.id, n);
     const mp3 = voicePath(product.id, n);

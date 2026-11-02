@@ -5,7 +5,7 @@ import { loadConfig } from '../core/config.js';
 import { paths } from '../core/paths.js';
 import { logger } from '../core/logger.js';
 import { emit } from '../core/events.js';
-import { run, ffmpegPath, probe } from '../core/media.js';
+import { run, ffmpegPath } from '../core/media.js';
 import { readJson, writeJsonAtomic } from '../core/fsutil.js';
 import type { MediaFile, Product } from '../core/product.js';
 import { geminiKey, geminiVision } from '../agents/gemini-api.js';
@@ -48,20 +48,19 @@ Odpowiedz tylko JSON-em: {"frames":[{"i":0,"boxes":[[ymin,xmin,ymax,xmax]]}]} �
 
 /** Sample frames → Gemini → regions in time (normalised boxes). */
 async function detect(abs: string, kind: MediaFile['kind'], workDir: string): Promise<Region[]> {
-  const frames: Array<{ t: number; file: string }> = [];
-  let step = 0.5;
-  if (kind === 'video') {
-    const dur = (await probe(abs)).durationMs / 1000;
-    step = Math.max(0.5, dur / 60);
-    const r = await run(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-i', abs, '-vf', `fps=1/${step},scale=640:-2`, '-q:v', '4', path.join(workDir, 'f_%04d.jpg')], { timeoutMs: 180000 });
-    if (r.code !== 0) throw new Error(`ffmpeg (klatki): ${r.stderr.slice(-200)}`);
-    fs.readdirSync(workDir).filter((f) => /^f_\d+\.jpg$/.test(f)).sort().forEach((f, i) => frames.push({ t: i * step, file: path.join(workDir, f) }));
-  } else {
-    const f = path.join(workDir, 'img.jpg');
-    const r = await run(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', '-i', abs, '-vf', 'scale=1024:-2', '-frames:v', '1', f], { timeoutMs: 60000 });
-    if (r.code !== 0) throw new Error(`ffmpeg (obraz): ${r.stderr.slice(-200)}`);
-    frames.push({ t: 0, file: f });
+  // Frames are sampled with OpenCV (the ffmpeg bundled with Remotion lacks the fps filter).
+  const py = loadConfig().tts.python;
+  const ex = await run(py, [path.join(paths.root, 'python', 'extract_frames.py'), '--in', abs, '--out-dir', workDir, '--step', '0.5', '--max', '60'], { timeoutMs: 300000, env: { PYTHONIOENCODING: 'utf-8' } });
+  let parsed: { ok?: boolean; frames?: Array<{ t: number; file: string }>; step?: number; error?: string } = {};
+  try {
+    parsed = JSON.parse(ex.stdout.trim().split(/\r?\n/).pop() ?? '{}');
+  } catch {
+    /* handled below */
   }
+  if (/No module named 'cv2'/.test(ex.stderr)) throw new Error(`brak OpenCV w Pythonie — zainstaluj: ${py} -m pip install -r python/requirements-media.txt`);
+  if (ex.code !== 0 || !parsed.ok || !parsed.frames?.length) throw new Error(`nie udało się pobrać klatek: ${parsed.error ?? ex.stderr.slice(-200)}`);
+  const frames = parsed.frames;
+  const step = kind === 'video' ? parsed.step ?? 0.5 : 0.5;
 
   const regions: Region[] = [];
   for (let s = 0; s < frames.length; s += 8) {
