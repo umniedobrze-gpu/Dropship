@@ -9,6 +9,7 @@ import { logger } from '../core/logger.js';
 import { emit, runId } from '../core/events.js';
 import { safeName } from '../core/fsutil.js';
 import { geminiKey, geminiGenerate } from './gemini-api.js';
+import { kimiKey, kimiBase, compatGenerate } from './openai-compat.js';
 
 const log = logger('agent');
 
@@ -50,10 +51,11 @@ export function agentCommand(): string {
  */
 const DIRECT_PREFIX = 'claude:';
 const GEMINI_PREFIX = 'gemini:';
+const KIMI_PREFIX = 'kimi:';
 let directClaude: string | null = null;
 let geminiCmd: { cmd: string; pre: string[] } | null = null;
 
-export type EngineKind = 'fcc' | 'claude' | 'gemini';
+export type EngineKind = 'fcc' | 'claude' | 'gemini' | 'kimi';
 export interface Engine { kind: EngineKind; cmd: string; pre: string[]; model?: string; direct: boolean; env: NodeJS.ProcessEnv }
 
 /**
@@ -73,6 +75,10 @@ export function resolveGemini(): { cmd: string; pre: string[] } | null {
 }
 
 export function resolveEngine(spec: string | undefined): Engine {
+  if (spec?.startsWith(KIMI_PREFIX)) {
+    if (!kimiKey()) throw new PipelineError(ErrorCode.AGENT_SPAWN, 'Kimi: brak KIMI_API_KEY w .env (Ustawienia → Klucze w .env)', false);
+    return { kind: 'kimi', cmd: '', pre: [], model: spec.slice(KIMI_PREFIX.length) || 'kimi-k3', direct: true, env: process.env };
+  }
   if (spec?.startsWith(GEMINI_PREFIX)) {
     // With GEMINI_API_KEY the official API is used directly (no CLI needed).
     if (geminiKey()) return { kind: 'gemini', cmd: '', pre: [], model: spec.slice(GEMINI_PREFIX.length) || undefined, direct: true, env: process.env };
@@ -193,8 +199,26 @@ export async function runAgent<T>(req: AgentRequest): Promise<AgentResult<T>> {
   };
 
   const started = Date.now();
-  const engineLabel = { fcc: 'FCC', claude: 'Claude (subskrypcja)', gemini: geminiKey() ? 'Gemini API (Twój klucz)' : 'Gemini CLI' }[engine.kind];
+  const engineLabel = { fcc: 'FCC', claude: 'Claude (subskrypcja)', gemini: geminiKey() ? 'Gemini API (Twój klucz)' : 'Gemini CLI', kimi: 'Kimi API (Twój klucz)' }[engine.kind];
   record('agent.start', { tier: `${engineLabel} · ${model || 'domyślny'}`, systemPrompt: req.systemPrompt, prompt });
+  if (engine.kind === 'kimi') {
+    try {
+      const g = await compatGenerate(
+        { base: kimiBase(), key: kimiKey(), model: model || 'kimi-k3', system: req.systemPrompt, prompt, json: true, timeoutMs: cfg.timeoutSec * 1000, name: req.name, label: 'Kimi' },
+        { onText: (t) => record('agent.delta', { text: t }), onThinking: (t) => record('agent.thinking', { text: t }) },
+      );
+      const data = extractJson(g.text) as T;
+      const durationMs = Date.now() - started;
+      record('agent.done', { durationMs, usage: g.usage, model: g.model, reasoning: g.thinking, result: g.text });
+      return { data, raw: g.text, durationMs, usage: g.usage, model: g.model };
+    } catch (e) {
+      record('agent.error', { durationMs: Date.now() - started, error: (e as Error).message, model });
+      throw e;
+    } finally {
+      fs.rmSync(sysFile, { force: true });
+    }
+  }
+
   if (engine.kind === 'gemini' && geminiKey()) {
     try {
       const g = await geminiGenerate(

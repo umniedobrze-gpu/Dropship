@@ -50,7 +50,8 @@ Silniki, wszystkie na Twoich kontach (bez kluczy API):
 |---|---|---|
 | `anthropic/openai/gpt-…` | ChatGPT przez FCC | konto ChatGPT (OAuth w Admin UI FCC) |
 | `gemini:<model>` np. `gemini:gemini-3.8-flash` | Gemini API (bezpośrednio, bez CLI) | klucz `GEMINI_API_KEY` w `.env` (darmowy z aistudio.google.com/apikey; na darmowym działają modele Flash, Pro wymaga płatnego) |
-| `claude:opus` / `claude:sonnet` | Claude Code bez FCC | `claude` → `/login` (subskrypcja Claude) |
+| `kimi:kimi-k3` | Kimi (Moonshot AI), API zgodne z OpenAI | klucz `KIMI_API_KEY` w `.env` (opcjonalnie `KIMI_BASE_URL`, domyślnie `https://api.moonshot.ai/v1`) |
+| `claude:claude-opus-4-6` / `claude:opus` / `claude:sonnet` | Claude Code bez FCC | `claude` → `/login` (subskrypcja Claude) |
 
 ### Głos lektora
 

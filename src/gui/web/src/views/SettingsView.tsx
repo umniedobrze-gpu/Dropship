@@ -277,7 +277,7 @@ function KeyForm({ keys, onSaved }: { keys: string[]; onSaved: () => void }) {
 /** Button: test the keys against ElevenLabs and Google right now and show the exact reason. */
 function KeyCheck() {
   const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState<{ eleven: { ok: boolean; message: string }; gemini: { ok: boolean; message: string }; files: { env: boolean; envLocal: boolean } } | null>(null);
+  const [res, setRes] = useState<{ kimi?: { ok: boolean; message: string }; eleven: { ok: boolean; message: string }; gemini: { ok: boolean; message: string }; files: { env: boolean; envLocal: boolean } } | null>(null);
   return (
     <div className="mb-4">
       <Button size="sm" icon={busy ? <Spinner /> : <CheckCircle2 size={14} />} disabled={busy} onClick={async () => {
@@ -287,10 +287,10 @@ function KeyCheck() {
         } finally {
           setBusy(false);
         }
-      }}>Sprawdź klucze (ElevenLabs, Gemini)</Button>
+      }}>Sprawdź klucze (ElevenLabs, Gemini, Kimi)</Button>
       {res && (
         <div className="mt-2 space-y-1.5 text-xs">
-          {([['ElevenLabs', res.eleven], ['Gemini', res.gemini]] as const).map(([n, r]) => (
+          {([['ElevenLabs', res.eleven], ['Gemini', res.gemini], ...(res.kimi ? [['Kimi', res.kimi] as const] : [])] as const).map(([n, r]) => (
             <div key={n} className={`rounded-lg px-3 py-2 ${r.ok ? 'bg-emerald-500/10 text-emerald-200' : 'bg-rose-500/10 text-rose-200'}`}><b>{n}:</b> {r.message}</div>
           ))}
           <div className="text-ink-400">Pliki: .env {res.files.env ? 'jest' : 'brak'}{res.files.envLocal ? ' · .env.local jest (też czytany)' : ''}</div>

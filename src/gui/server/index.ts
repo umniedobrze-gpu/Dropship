@@ -275,6 +275,7 @@ const ENV_KEYS = [
   { key: 'GOOGLE_CLIENT_ID', group: 'YouTube' }, { key: 'GOOGLE_CLIENT_SECRET', group: 'YouTube' },
   { key: 'ELEVENLABS_API_KEY', group: 'ElevenLabs (opcjonalnie)', optional: true },
   { key: 'GEMINI_API_KEY', group: 'Gemini API — agenci i głos (opcjonalnie)', optional: true },
+  { key: 'KIMI_API_KEY', group: 'Kimi (Moonshot) — agenci (opcjonalnie)', optional: true },
 ];
 app.get('/api/env', async () => {
   const envFile = path.join(paths.root, '.env');
@@ -352,8 +353,22 @@ app.get('/api/keys/check', async () => {
       gemini = { keyPresent: true, ok: false, message: `Brak połączenia z Google: ${(e as Error).message}` };
     }
   }
+  let kimi: { keyPresent: boolean; ok: boolean; message: string };
+  const kk = process.env.KIMI_API_KEY?.trim() || process.env.MOONSHOT_API_KEY?.trim();
+  if (!kk) kimi = { keyPresent: false, ok: false, message: 'Brak KIMI_API_KEY (Ustawienia → Klucze w .env)' };
+  else {
+    try {
+      const base = (process.env.KIMI_BASE_URL?.trim() || 'https://api.moonshot.ai/v1').replace(/\/+$/, '');
+      const r = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${kk}` } });
+      const t = await r.text();
+      const ids = r.ok ? ((JSON.parse(t).data ?? []) as Array<{ id: string }>).map((x) => x.id) : [];
+      kimi = r.ok ? { keyPresent: true, ok: true, message: `Klucz działa (…${kk.slice(-4)}). Modele: ${ids.filter((x) => /k3|k2|kimi/i.test(x)).slice(0, 8).join(', ') || ids.slice(0, 5).join(', ')}` } : { keyPresent: true, ok: false, message: `Moonshot odrzuca klucz (HTTP ${r.status}): ${t.slice(0, 160)}` };
+    } catch (e) {
+      kimi = { keyPresent: true, ok: false, message: `Brak połączenia z Moonshot: ${(e as Error).message}` };
+    }
+  }
   const local = fs.existsSync(path.join(paths.root, '.env.local'));
-  return { eleven: { ...eleven, ok: eleven.keyPresent && eleven.keyValid }, gemini, files: { env: fs.existsSync(path.join(paths.root, '.env')), envLocal: local } };
+  return { kimi, eleven: { ...eleven, ok: eleven.keyPresent && eleven.keyValid }, gemini, files: { env: fs.existsSync(path.join(paths.root, '.env')), envLocal: local } };
 });
 
 /** Voices of the user's ElevenLabs account (needs ELEVENLABS_API_KEY). */
